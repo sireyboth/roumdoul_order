@@ -1,6 +1,7 @@
 /* Small shared building blocks, so every screen uses the same buttons, chips and spacing. */
 
-import type { LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Search, type LucideIcon } from "lucide-react";
+import { LogoSpinner } from "./logo-loader";
 
 type Tone = "brand" | "neutral" | "ghost" | "danger" | "accent" | "dark";
 
@@ -27,13 +28,27 @@ export function Button({
   tone = "brand",
   size = "md",
   icon: Icon,
+  loading = false,
   className = "",
   children,
+  disabled,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; size?: keyof typeof BUTTON_SIZES; icon?: LucideIcon }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: Tone;
+  size?: keyof typeof BUTTON_SIZES;
+  icon?: LucideIcon;
+  /** Saving: shows the logo loader and ignores taps, so nothing is sent twice. */
+  loading?: boolean;
+}) {
   return (
-    <button type="button" {...props} className={buttonClass(tone, size, className)}>
-      {Icon && <Icon className={size === "sm" ? "size-4" : "size-[18px]"} strokeWidth={2.2} aria-hidden />}
+    <button
+      type="button"
+      {...props}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={buttonClass(tone, size, `${className} ${loading ? "disabled:opacity-80" : ""}`)}
+    >
+      {loading ? <LogoSpinner /> : Icon && <Icon className={size === "sm" ? "size-4" : "size-[18px]"} strokeWidth={2.2} aria-hidden />}
       {children}
     </button>
   );
@@ -57,16 +72,26 @@ export function Badge({ tone = "neutral", icon: Icon, children, className = "" }
   );
 }
 
-export function Alert({ tone = "danger", children }: { tone?: "danger" | "warn" | "brand"; children: React.ReactNode }) {
-  const tones = {
-    danger: "bg-[var(--danger-bg)] text-[var(--danger)]",
-    warn: "bg-[var(--warn-bg)] text-[var(--warn)]",
-    brand: "bg-[var(--brand-soft)] text-[var(--brand-strong)]",
-  };
+const ALERT_TONES = {
+  danger: { box: "border-[var(--danger)] bg-[var(--danger-bg)] text-[var(--danger)]", icon: AlertTriangle, motion: "anim-shake" },
+  warn: { box: "border-[var(--warn)] bg-[var(--warn-bg)] text-[var(--warn)]", icon: AlertTriangle, motion: "anim-fade-in" },
+  brand: { box: "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]", icon: CheckCircle2, motion: "anim-fade-in" },
+} as const;
+
+/**
+ * A message inside a form or sheet. Errors (the default) shake once and are read out by
+ * screen readers, so a failed save is never missed. `title` adds a bold first line.
+ */
+export function Alert({ tone = "danger", title, children }: { tone?: keyof typeof ALERT_TONES; title?: string; children: React.ReactNode }) {
+  const { box, icon: Icon, motion } = ALERT_TONES[tone];
   return (
-    <p role="alert" className={`anim-fade-in rounded-2xl px-4 py-3 text-sm font-medium ${tones[tone]}`}>
-      {children}
-    </p>
+    <div role={tone === "danger" ? "alert" : "status"} className={`${motion} flex items-start gap-3 rounded-2xl border-l-4 px-4 py-3 text-sm font-medium ${box}`}>
+      <Icon className="mt-0.5 size-5 shrink-0" strokeWidth={2.2} aria-hidden />
+      <div className="min-w-0">
+        {title && <p className="font-bold">{title}</p>}
+        <div>{children}</div>
+      </div>
+    </div>
   );
 }
 
@@ -116,5 +141,72 @@ export function SuccessMark({ className = "size-20" }: { className?: string }) {
         <path d="M5 12.5l4.5 4.5L19 7.5" className="anim-draw" />
       </svg>
     </span>
+  );
+}
+
+/** Search box with the magnifier inside. */
+export function SearchInput({ value, onChange, placeholder = "Search", className = "" }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
+  return (
+    <label className={`relative block ${className}`}>
+      <span className="sr-only">{placeholder}</span>
+      <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]" aria-hidden />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={`${inputClass} pl-10`} />
+    </label>
+  );
+}
+
+/** Round filter chip (group, status, "Needs attention"). */
+export const chipClass = (active: boolean) =>
+  `shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold transition active:scale-95 ${
+    active ? "bg-[var(--fg)] text-[var(--surface)]" : "bg-[var(--chip)] text-[var(--muted)] hover:text-[var(--fg)]"
+  }`;
+
+export function Chip({ active, onClick, icon: Icon, children }: { active: boolean; onClick: () => void; icon?: LucideIcon; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className={chipClass(active)}>
+      {Icon && <Icon className="mr-1 inline size-3.5" aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+/** dot: a colour class for a small status dot (e.g. "bg-[var(--danger)]"). */
+export type TabItem<K extends string> = { key: K; label: string; icon?: LucideIcon; count?: number; dot?: string };
+
+/** Segmented tabs (Stock / Items / Suppliers / History, alert levels, ...). */
+export function Tabs<K extends string>({ tabs, value, onChange, label, className = "" }: { tabs: TabItem<K>[]; value: K; onChange: (k: K) => void; label: string; className?: string }) {
+  return (
+    <div className={`flex gap-1 overflow-x-auto rounded-2xl bg-[var(--chip)] p-1 ${className}`} role="tablist" aria-label={label}>
+      {tabs.map(({ key, label: text, icon: Icon, count, dot }) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={value === key}
+          onClick={() => onChange(key)}
+          className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition ${value === key ? "bg-[var(--surface)] text-[var(--fg)] shadow-soft" : "text-[var(--muted)] hover:text-[var(--fg)]"}`}
+        >
+          {Icon && <Icon className="size-4" aria-hidden />}
+          {dot && <span className={`size-2 rounded-full ${dot}`} aria-hidden />}
+          {text}
+          {count !== undefined && <span className="tabular-nums">{count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "Page 2 of 7" with previous / next (server-paged lists). */
+export function Pager({ page, pages, onPage, total }: { page: number; pages: number; onPage: (p: number) => void; total?: number }) {
+  if (pages <= 1) return total !== undefined ? <p className="text-xs text-[var(--muted)]">{total} in all</p> : null;
+  return (
+    <div className="flex items-center gap-2">
+      <Button size="sm" tone="neutral" icon={ChevronLeft} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page" />
+      <span className="text-sm text-[var(--muted)] tabular-nums">
+        Page {page} of {pages}
+        {total !== undefined ? ` · ${total} in all` : ""}
+      </span>
+      <Button size="sm" tone="neutral" icon={ChevronRight} disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page" />
+    </div>
   );
 }

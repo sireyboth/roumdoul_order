@@ -23,7 +23,7 @@ import { LocationError, forgetPhoneLocation, getPhoneLocation, type PhoneLocatio
 import LocationSheet, { type LocStage } from "./location-sheet";
 import { formatMoney, percentOf, toRiel } from "@/lib/money";
 import { pick, t } from "@/lib/i18n";
-import ItemSheet, { canQuickAdd, defaultsFor, lineFor } from "./item-sheet";
+import ItemSheet, { MAX_QUANTITY, canQuickAdd, defaultsFor, lineFor } from "./item-sheet";
 import CartSheet, { CartPanel } from "./cart-sheet";
 import OrdersSheet from "./orders-sheet";
 import Sheet from "./sheet";
@@ -320,7 +320,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
     setCart((current) => {
       const existing = current.find((l) => l.key === line.key);
       if (existing) {
-        return current.map((l) => (l.key === line.key ? { ...l, quantity: l.quantity + line.quantity } : l));
+        return current.map((l) => (l.key === line.key ? { ...l, quantity: Math.min(MAX_QUANTITY, l.quantity + line.quantity) } : l));
       }
       return [...current, line];
     });
@@ -345,7 +345,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
   function changeQuantity(key: string, delta: number) {
     pendingKey.current = null;
     setCart((current) =>
-      current.map((l) => (l.key === key ? { ...l, quantity: l.quantity + delta } : l)).filter((l) => l.quantity > 0),
+      current.map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_QUANTITY, l.quantity + delta) } : l)).filter((l) => l.quantity > 0),
     );
   }
 

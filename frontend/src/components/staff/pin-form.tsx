@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { Alert, Button, inputClass } from "../ui";
+import { BusyCover } from "../logo-loader";
 
 export type PinFields = { pin: string; reason: string; type: "percent" | "fixed"; value: number };
 
@@ -56,7 +57,7 @@ export default function PinForm({
   return (
     <form
       onSubmit={submit}
-      className={`anim-scale-in flex flex-col gap-3 rounded-3xl border p-4 ${danger ? "border-[var(--danger)]/30 bg-[var(--danger-bg)]/40" : "border-[var(--line)] bg-[var(--surface-2)]"}`}
+      className={`anim-scale-in relative flex flex-col gap-3 rounded-3xl border p-4 ${danger ? "border-[var(--danger)]/30 bg-[var(--danger-bg)]/40" : "border-[var(--line)] bg-[var(--surface-2)]"}`}
     >
       <div className="flex items-start gap-3">
         <span className={`grid size-10 shrink-0 place-items-center rounded-2xl ${danger ? "bg-[var(--danger-bg)] text-[var(--danger)]" : "bg-[var(--brand-soft)] text-[var(--brand)]"}`}>
@@ -126,10 +127,11 @@ export default function PinForm({
         <Button tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" tone={danger ? "danger" : "brand"} disabled={!ready || busy}>
+        <Button type="submit" tone={danger ? "danger" : "brand"} loading={busy} disabled={!ready}>
           {busy ? "Saving..." : submitLabel}
         </Button>
       </div>
+      {busy && <BusyCover />}
     </form>
   );
 }

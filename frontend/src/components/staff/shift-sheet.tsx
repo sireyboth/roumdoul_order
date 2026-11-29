@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, CircleAlert, CircleCheck, Lock, Play, Wallet, X } from "lucide-react";
 import { staffApi, type Shift, type ShiftState } from "@/lib/staff";
-import { formatMoney, parseAmount } from "@/lib/money";
+import { formatMoney, parseAmount, parseAmountOrZero } from "@/lib/money";
 import Sheet from "../sheet";
 import { Alert, Badge, Button, inputClass } from "../ui";
+import { BusyCover } from "../logo-loader";
 
 const usd = (cents: number) => `${cents < 0 ? "−" : ""}${formatMoney(Math.abs(cents), "USD")}`;
 const khr = (riel: number) => `${riel < 0 ? "−" : ""}${formatMoney(Math.abs(riel), "KHR")}`;
@@ -241,12 +242,12 @@ function useSubmit() {
   return { busy, error, run };
 }
 
-/** Empty means zero; anything else must be a valid amount. */
+/** Empty or "0" means zero (no riel in the drawer is normal); anything else must be a valid amount. */
 function amountOrZero(typed: string, currency: "USD" | "KHR"): number | null {
-  return typed.trim() === "" ? 0 : parseAmount(typed, currency);
+  return parseAmountOrZero(typed, currency);
 }
 
-const FORM = "anim-scale-in flex flex-col gap-3 rounded-3xl border border-[var(--line)] bg-[var(--surface-2)] p-4";
+const FORM = "anim-scale-in relative flex flex-col gap-3 rounded-3xl border border-[var(--line)] bg-[var(--surface-2)] p-4";
 
 function CashInputs({ usdValue, khrValue, onUsd, onKhr }: { usdValue: string; khrValue: string; onUsd: (v: string) => void; onKhr: (v: string) => void }) {
   return (
@@ -282,9 +283,10 @@ function OpenForm({ onOpen }: { onOpen: (usdCents: number, riel: number, note?: 
       <p className="text-sm text-[var(--muted)]">Count the cash in the drawer now. Payments can be taken once the shift is open.</p>
       <CashInputs usdValue={u} khrValue={k} onUsd={setU} onKhr={setK} />
       {error && <Alert>{error}</Alert>}
-      <Button type="submit" size="lg" icon={Play} disabled={busy || cents === null || riel === null}>
+      <Button type="submit" size="lg" icon={Play} loading={busy} disabled={cents === null || riel === null}>
         {busy ? "Starting..." : "Start shift"}
       </Button>
+      {busy && <BusyCover label="Starting the shift..." />}
     </form>
   );
 }
@@ -342,10 +344,11 @@ function MoveForm({ onCancel, onSave }: { onCancel: () => void; onSave: (body: {
         <Button tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy || !amount || reason.trim() === ""}>
+        <Button type="submit" loading={busy} disabled={!amount || reason.trim() === ""}>
           {busy ? "Saving..." : "Save"}
         </Button>
       </div>
+      {busy && <BusyCover />}
     </form>
   );
 }
@@ -375,10 +378,11 @@ function CloseForm({ onCancel, onSave }: { onCancel: () => void; onSave: (usdCen
         <Button tone="neutral" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" tone="dark" icon={Lock} disabled={busy || cents === null || riel === null}>
+        <Button type="submit" tone="dark" icon={Lock} loading={busy} disabled={cents === null || riel === null}>
           {busy ? "Closing..." : "Close shift"}
         </Button>
       </div>
+      {busy && <BusyCover label="Closing the shift..." />}
     </form>
   );
 }

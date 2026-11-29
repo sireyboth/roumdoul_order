@@ -1,3 +1,5 @@
+import { readNumber } from "./number";
+
 /** Prices arrive as whole minor units: USD cents or whole riel. */
 export function formatMoney(minor: number, currency: "USD" | "KHR"): string {
   if (currency === "KHR") {
@@ -20,11 +22,20 @@ export function roundRiel(khr: number): number {
   return Math.floor(khr / 100 + 0.5) * 100;
 }
 
-/** "20" dollars => 2000 cents, "20000" riel => 20000. Null when not a positive number. */
+/**
+ * "20" dollars => 2000 cents, "20000" riel => 20000. Null when not a positive number.
+ * Commas follow `readNumber`: "10,000" = ten thousand, "5,5" = five and a half.
+ */
 export function parseAmount(typed: string, currency: "USD" | "KHR"): number | null {
-  const value = Number(typed.replace(/[,\s$៛]/g, ""));
-  if (!Number.isFinite(value) || value <= 0) return null;
+  const value = readNumber(typed);
+  if (value === null || value <= 0) return null;
   return currency === "KHR" ? Math.round(value) : Math.round(value * 100);
+}
+
+/** Like `parseAmount`, but a typed 0 is a real answer (an empty drawer when counting). */
+export function parseAmountOrZero(typed: string, currency: "USD" | "KHR"): number | null {
+  if (typed.trim() === "" || readNumber(typed) === 0) return 0;
+  return parseAmount(typed, currency);
 }
 
 /**

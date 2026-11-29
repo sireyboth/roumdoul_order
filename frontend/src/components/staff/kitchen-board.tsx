@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BellRing, Check, ChefHat, CircleAlert, Clock, CupSoda, Flame, HandPlatter, Layers, Play, Printer, StickyNote, Timer, Volume2, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { BellRing, Check, ChefHat, CircleAlert, Clock, CupSoda, Flame, Layers, Play, Printer, StickyNote, Timer, Undo2, Volume2, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { chime, since, staffApi, ticketUrl, type BoardOrder } from "@/lib/staff";
 import { useBoard } from "./use-board";
 import { BackLink, SignedOutScreen } from "./chrome";
+import { LogoSpinner } from "../logo-loader";
 
 const COLUMNS: { key: string; title: string; icon: LucideIcon; dot: string; statuses: BoardOrder["status"][] }[] = [
   { key: "new", title: "New", icon: BellRing, dot: "bg-sky-400", statuses: ["placed", "accepted"] },
   { key: "cooking", title: "Preparing", icon: Flame, dot: "bg-amber-400", statuses: ["preparing"] },
-  { key: "ready", title: "Ready", icon: Check, dot: "bg-emerald-400", statuses: ["ready"] },
+  // Ready counts as served straight away; done orders stay here for 10 minutes so a mis-tap can be seen.
+  { key: "ready", title: "Done", icon: Check, dot: "bg-emerald-400", statuses: ["ready", "served"] },
 ];
 
 const NEXT: Partial<Record<BoardOrder["status"], { status: string; label: string }>> = {
   placed: { status: "preparing", label: "Start" },
   accepted: { status: "preparing", label: "Start" },
   preparing: { status: "ready", label: "Ready" },
-  // No waiter free? The kitchen can serve it too.
-  ready: { status: "served", label: "Served" },
 };
 
 const STATIONS: { value: "kitchen" | "bar" | null; label: string; icon: LucideIcon }[] = [
@@ -178,15 +178,16 @@ export default function KitchenBoard({ branchId, station }: { branchId: number; 
               )}
 
               {orders.map((order, index) => {
+                const done = order.status === "ready" || order.status === "served";
                 const age = since(order.placed_at, now);
-                const late = order.status !== "ready" && age.minutes >= 15;
-                const warn = order.status !== "ready" && age.minutes >= 10;
+                const late = !done && age.minutes >= 15;
+                const warn = !done && age.minutes >= 10;
                 const next = NEXT[order.status];
                 const timer = late
                   ? "bg-red-500/20 text-red-300"
                   : warn
                     ? "bg-amber-400/15 text-amber-300"
-                    : order.status === "ready"
+                    : done
                       ? "bg-emerald-400/15 text-emerald-300"
                       : "bg-white/8 text-white/70";
                 return (
@@ -194,7 +195,7 @@ export default function KitchenBoard({ branchId, station }: { branchId: number; 
                     key={order.id}
                     style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
                     className={`anim-fade-up flex flex-col gap-3 rounded-2xl border-l-4 bg-[#171e1c] p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.8)] ring-1 ring-white/6 ${
-                      late ? "border-red-500" : warn ? "border-amber-400" : order.status === "ready" ? "border-emerald-400" : "border-sky-400/60"
+                      late ? "border-red-500" : warn ? "border-amber-400" : done ? "border-emerald-400" : "border-sky-400/60"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -203,7 +204,7 @@ export default function KitchenBoard({ branchId, station }: { branchId: number; 
                           {order.table ?? "—"} <span className="text-base font-semibold text-white/45">#{order.number}</span>
                         </p>
                         {(order.area || order.source === "waiter") && (
-                          <p className="text-xs text-white/45">{[order.area, order.source === "waiter" ? "by waiter" : null].filter(Boolean).join(" · ")}</p>
+                          <p className="text-xs text-white/45">{[order.area, order.source === "waiter" ? `by ${order.placed_by ?? "staff"}` : null].filter(Boolean).join(" · ")}</p>
                         )}
                       </div>
                       <span className="flex shrink-0 items-center gap-2">
@@ -257,17 +258,29 @@ export default function KitchenBoard({ branchId, station }: { branchId: number; 
                         disabled={moving === order.id}
                         onClick={() => move(order, next.status)}
                         className={`flex h-14 items-center justify-center gap-2 rounded-2xl text-lg font-bold text-black transition active:scale-[0.98] disabled:opacity-50 ${
-                          next.status === "ready" ? "bg-emerald-400 hover:bg-emerald-300" : next.status === "served" ? "bg-white hover:bg-white/85" : "bg-sky-300 hover:bg-sky-200"
+                          next.status === "ready" ? "bg-emerald-400 hover:bg-emerald-300" : "bg-sky-300 hover:bg-sky-200"
                         }`}
                       >
-                        {next.status === "ready" ? <Check className="size-5" strokeWidth={3} aria-hidden /> : next.status === "served" ? <HandPlatter className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}
+                        {moving === order.id ? <LogoSpinner /> : next.status === "ready" ? <Check className="size-5" strokeWidth={3} aria-hidden /> : <Play className="size-5" aria-hidden />}
                         {moving === order.id ? "Saving..." : next.label}
                       </button>
                     ) : (
-                      <p className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-400/10 py-3 text-sm font-semibold text-emerald-300">
-                        <Clock className="size-4" aria-hidden />
-                        Waiting for waiter
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-400/10 py-3 text-sm font-semibold text-emerald-300">
+                          <Check className="size-4" aria-hidden />
+                          Done
+                        </p>
+                        {/* Tapped Ready on the wrong order? Put it back. */}
+                        <button
+                          type="button"
+                          disabled={moving === order.id}
+                          onClick={() => move(order, "preparing")}
+                          className="flex h-11 items-center gap-1.5 rounded-2xl bg-white/8 px-4 text-sm font-semibold text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-50"
+                        >
+                          {moving === order.id ? <LogoSpinner /> : <Undo2 className="size-4" aria-hidden />}
+                          {moving === order.id ? "Saving..." : "Undo"}
+                        </button>
+                      </div>
                     )}
                   </article>
                 );

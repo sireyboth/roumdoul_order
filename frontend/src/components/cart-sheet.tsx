@@ -9,6 +9,9 @@ import { formatMoney } from "@/lib/money";
 import { pick, t } from "@/lib/i18n";
 import Sheet from "./sheet";
 import { Alert, inputClass } from "./ui";
+import { LogoSpinner } from "./logo-loader";
+import { cutText } from "@/lib/text";
+import { MAX_QUANTITY } from "./item-sheet";
 
 export type CartProps = {
   lines: CartLine[];
@@ -84,6 +87,7 @@ export function CartPanel({
                 type="button"
                 className="grid size-8 place-items-center rounded-lg text-[var(--muted)] transition hover:bg-[var(--chip)] hover:text-[var(--fg)]"
                 onClick={() => onChangeQuantity(line.key, 1)}
+                disabled={line.quantity >= MAX_QUANTITY}
                 aria-label="More"
               >
                 <Plus className="size-4" strokeWidth={2.6} />
@@ -130,7 +134,7 @@ export function CartPanel({
 
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">{t("orderNote", lang)}</span>
-        <input id="order-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} className={inputClass} />
+        <input id="order-note" value={note} onChange={(e) => setNote(cutText(e.target.value, 200))} className={inputClass} />
       </label>
 
       <dl className="flex flex-col gap-1.5 rounded-2xl bg-[var(--surface-2)] p-4 text-sm tabular-nums">
@@ -169,7 +173,7 @@ export function CartPanel({
       >
         {sending ? (
           <>
-            <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />
+            <LogoSpinner />
             {t("sending", lang)}
           </>
         ) : (
@@ -185,7 +189,7 @@ export function CartPanel({
 
 export default function CartSheet({ onClose, ...props }: CartProps & { onClose: () => void }) {
   return (
-    <Sheet onClose={onClose} label={t("yourOrder", props.lang)}>
+    <Sheet onClose={onClose} label={t("yourOrder", props.lang)} busy={props.sending} busyLabel={t("sending", props.lang)}>
       <h2 className="flex items-center gap-2 text-xl font-bold">
         <ShoppingBag className="size-5 text-[var(--brand)]" /> {t("yourOrder", props.lang)}
       </h2>

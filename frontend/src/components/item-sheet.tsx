@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { pick, t } from "@/lib/i18n";
 import Sheet from "./sheet";
 import { inputClass } from "./ui";
+import { cutText } from "@/lib/text";
 
 export function defaultsFor(groups: OptionGroup[]): Record<number, number[]> {
   const selected: Record<number, number[]> = {};
@@ -37,24 +38,18 @@ export function lineFor(item: MenuItem, selected: Record<number, number[]>, quan
   };
 }
 
+/** True when the given choices meet every group's minimum (enough to add without the form). */
+export function choicesValid(item: MenuItem, selected: Record<number, number[]>): boolean {
+  return item.option_groups.every((g) => (selected[g.id] ?? []).length >= g.min);
+}
+
 /** Items without choices can go straight into the cart; the rest open the item sheet. */
 export function canQuickAdd(item: MenuItem): boolean {
   return item.option_groups.length === 0;
 }
 
-export default function ItemSheet({
-  item,
-  lang,
-  currency,
-  onClose,
-  onAdd,
-}: {
-  item: MenuItem;
-  lang: Lang;
-  currency: "USD" | "KHR";
-  onClose: () => void;
-  onAdd: (line: CartLine) => void;
-}) {
+/** Choices, quantity and note for one item (shared by the item sheet and the staff options panel). */
+export function useItemChoices(item: MenuItem) {
   const [selected, setSelected] = useState<Record<number, number[]>>(() => defaultsFor(item.option_groups));
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
@@ -75,7 +70,122 @@ export default function ItemSheet({
   }
 
   const line = useMemo(() => lineFor(item, selected, quantity, note), [item, selected, quantity, note]);
-  const valid = item.option_groups.every((g) => (selected[g.id] ?? []).length >= g.min);
+  const valid = choicesValid(item, selected);
+  return { selected, toggle, quantity, setQuantity, note, setNote, line, valid };
+}
+
+/** The option groups of an item as tappable cards (radio for single choice, ticks for many). */
+export function OptionGroupFields({
+  item,
+  lang,
+  currency,
+  selected,
+  onToggle,
+  compact = false,
+}: {
+  item: MenuItem;
+  lang: Lang;
+  currency: "USD" | "KHR";
+  selected: Record<number, number[]>;
+  onToggle: (group: OptionGroup, optionId: number) => void;
+  /** Narrow panel: smaller cards, two per row. */
+  compact?: boolean;
+}) {
+  return (
+    <>
+      {item.option_groups.map((group, gi) => {
+        const multi = group.max > 1;
+        return (
+          <fieldset key={group.id} className="anim-fade-up flex flex-col gap-2" style={{ "--i": gi + 1 } as React.CSSProperties}>
+            <legend className="mb-2 flex w-full items-center justify-between gap-2">
+              <span className="font-bold">{pick(group.name, lang)}</span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  group.min > 0 ? "bg-[var(--accent-soft)] text-[var(--warn)]" : "bg-[var(--chip)] text-[var(--muted)]"
+                }`}
+              >
+                {group.min > 0 ? t("required", lang) : t("optional", lang)}
+                {multi ? ` · ${t("pickUpTo", lang)} ${group.max}` : ""}
+              </span>
+            </legend>
+            <div className={`grid gap-2 ${compact ? "grid-cols-2" : "sm:grid-cols-2"}`}>
+              {group.options.map((option) => {
+                const on = (selected[group.id] ?? []).includes(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => onToggle(group, option.id)}
+                    aria-pressed={on}
+                    className={`flex items-center text-left transition duration-150 active:scale-[0.98] ${
+                      compact ? "gap-2 rounded-xl border-2 px-2.5 py-2.5 text-sm" : "gap-3 rounded-2xl border-2 px-3.5 py-3"
+                    } ${on ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--muted)]"}`}
+                  >
+                    <span
+                      className={`grid size-5 shrink-0 place-items-center border-2 transition ${multi ? "rounded-md" : "rounded-full"} ${
+                        on ? "border-[var(--brand)] bg-[var(--brand)] text-white dark:text-[#06140f]" : "border-[var(--line)]"
+                      }`}
+                    >
+                      {on && <Check className="anim-scale-in size-3.5" strokeWidth={3.5} />}
+                    </span>
+                    <span className={`min-w-0 flex-1 font-medium ${compact ? "leading-tight" : ""}`}>
+                      {pick(option.name, lang)}
+                      {compact && option.price_delta !== 0 && (
+                        <span className="block text-xs font-semibold text-[var(--muted)] tabular-nums">+{formatMoney(option.price_delta, currency)}</span>
+                      )}
+                    </span>
+                    {!compact && option.price_delta !== 0 && (
+                      <span className="text-sm font-semibold text-[var(--muted)] tabular-nums">+{formatMoney(option.price_delta, currency)}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
+    </>
+  );
+}
+
+/** Most of one line the server takes (OrderPlacer::MAX_QUANTITY). */
+export const MAX_QUANTITY = 50;
+
+/** − 3 + stepper for how many of an item (1 to MAX_QUANTITY). */
+export function QuantityStepper({ value, onChange }: { value: number; onChange: (q: number) => void }) {
+  return (
+    <div className="flex items-center gap-1 rounded-2xl bg-[var(--chip)] p-1">
+      <button
+        type="button"
+        className="grid size-10 place-items-center rounded-xl transition hover:bg-[var(--surface)] disabled:opacity-40"
+        onClick={() => onChange(Math.max(1, value - 1))}
+        disabled={value <= 1}
+        aria-label="Less"
+      >
+        <Minus className="size-4" strokeWidth={2.6} />
+      </button>
+      <span key={value} className="anim-pop w-7 text-center text-lg font-bold tabular-nums">{value}</span>
+      <button type="button" className="grid size-10 place-items-center rounded-xl transition hover:bg-[var(--surface)]" onClick={() => onChange(Math.min(MAX_QUANTITY, value + 1))} disabled={value >= MAX_QUANTITY} aria-label="More">
+        <Plus className="size-4" strokeWidth={2.6} />
+      </button>
+    </div>
+  );
+}
+
+export default function ItemSheet({
+  item,
+  lang,
+  currency,
+  onClose,
+  onAdd,
+}: {
+  item: MenuItem;
+  lang: Lang;
+  currency: "USD" | "KHR";
+  onClose: () => void;
+  onAdd: (line: CartLine) => void;
+}) {
+  const { selected, toggle, quantity, setQuantity, note, setNote, line, valid } = useItemChoices(item);
   const other = pick(item.name, lang === "km" ? "en" : "km");
   const description = pick(item.description, lang);
 
@@ -101,82 +211,18 @@ export default function ItemSheet({
               {description && <p className="mt-2 text-[15px] text-[var(--muted)]">{description}</p>}
             </div>
 
-            {item.option_groups.map((group, gi) => {
-              const multi = group.max > 1;
-              return (
-                <fieldset key={group.id} className="anim-fade-up flex flex-col gap-2" style={{ "--i": gi + 1 } as React.CSSProperties}>
-                  <legend className="mb-2 flex w-full items-center justify-between gap-2">
-                    <span className="font-bold">{pick(group.name, lang)}</span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        group.min > 0 ? "bg-[var(--accent-soft)] text-[var(--warn)]" : "bg-[var(--chip)] text-[var(--muted)]"
-                      }`}
-                    >
-                      {group.min > 0 ? t("required", lang) : t("optional", lang)}
-                      {multi ? ` · ${t("pickUpTo", lang)} ${group.max}` : ""}
-                    </span>
-                  </legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {group.options.map((option) => {
-                      const on = (selected[group.id] ?? []).includes(option.id);
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => toggle(group, option.id)}
-                          aria-pressed={on}
-                          className={`flex items-center gap-3 rounded-2xl border-2 px-3.5 py-3 text-left transition duration-150 active:scale-[0.98] ${
-                            on ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] hover:border-[var(--muted)]"
-                          }`}
-                        >
-                          <span
-                            className={`grid size-5 shrink-0 place-items-center border-2 transition ${multi ? "rounded-md" : "rounded-full"} ${
-                              on ? "border-[var(--brand)] bg-[var(--brand)] text-white dark:text-[#06140f]" : "border-[var(--line)]"
-                            }`}
-                          >
-                            {on && <Check className="anim-scale-in size-3.5" strokeWidth={3.5} />}
-                          </span>
-                          <span className="min-w-0 flex-1 font-medium">{pick(option.name, lang)}</span>
-                          {option.price_delta !== 0 && (
-                            <span className="text-sm font-semibold text-[var(--muted)] tabular-nums">+{formatMoney(option.price_delta, currency)}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              );
-            })}
+            <OptionGroupFields item={item} lang={lang} currency={currency} selected={selected} onToggle={toggle} />
 
             <label className="flex flex-col gap-1.5">
               <span className="flex items-center gap-1.5 text-sm font-semibold">
                 <StickyNote className="size-4 text-[var(--muted)]" /> {t("note", lang)}
               </span>
-              <input id="item-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 120))} className={inputClass} />
+              <input id="item-note" value={note} onChange={(e) => setNote(cutText(e.target.value, 120))} className={inputClass} />
             </label>
           </div>
 
           <div className="sticky bottom-0 mt-auto flex items-center gap-3 border-t border-[var(--line)] bg-[var(--surface)]/95 px-5 py-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] backdrop-blur sm:rounded-br-3xl sm:px-7">
-            <div className="flex items-center gap-1 rounded-2xl bg-[var(--chip)] p-1">
-              <button
-                type="button"
-                className="grid size-10 place-items-center rounded-xl transition hover:bg-[var(--surface)] disabled:opacity-40"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={quantity <= 1}
-                aria-label="Less"
-              >
-                <Minus className="size-4" strokeWidth={2.6} />
-              </button>
-              <span key={quantity} className="anim-pop w-7 text-center text-lg font-bold tabular-nums">{quantity}</span>
-              <button
-                type="button"
-                className="grid size-10 place-items-center rounded-xl transition hover:bg-[var(--surface)]"
-                onClick={() => setQuantity((q) => Math.min(50, q + 1))}
-                aria-label="More"
-              >
-                <Plus className="size-4" strokeWidth={2.6} />
-              </button>
-            </div>
+            <QuantityStepper value={quantity} onChange={setQuantity} />
             <button
               type="button"
               disabled={!valid}

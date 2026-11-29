@@ -370,7 +370,7 @@ export default function FloorEditor({ branchId }: { branchId: number }) {
             How to
           </Button>
           {editable && (
-            <Button tone="brand" size="sm" icon={Save} onClick={save} disabled={!dirty || saving}>
+            <Button tone="brand" size="sm" icon={Save} onClick={save} loading={saving} disabled={!dirty}>
               {saving ? "Saving..." : dirty ? "Save" : "Saved"}
             </Button>
           )}

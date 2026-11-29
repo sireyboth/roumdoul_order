@@ -5,9 +5,9 @@ import {
   Ban,
   BellRing,
   Check,
-  CheckCheck,
   Clock,
   ConciergeBell,
+  Eye,
   Flame,
   HandPlatter,
   LayoutGrid,
@@ -16,7 +16,7 @@ import {
   Volume2,
   type LucideIcon,
 } from "lucide-react";
-import { chime, since, staffApi, type BoardOrder, type BoardRequest } from "@/lib/staff";
+import { FLOOR_ROLES, chime, loadSession, since, staffApi, type BoardOrder, type BoardRequest } from "@/lib/staff";
 import type { Names } from "@/lib/types";
 import { useBoard } from "./use-board";
 import { Alert, Badge, Button } from "../ui";
@@ -33,13 +33,20 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
   const [soundOn, setSoundOn] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef<Set<string> | null>(null);
+  // Waiters (and kitchen) only look; owners, managers and cashiers can also clear calls and mark sold out.
+  const [canManage, setCanManage] = useState(false);
+  useEffect(() => {
+    const role = loadSession()?.branches.find((b) => b.id === branchId)?.role;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only readable after mount
+    setCanManage(Boolean(role && FLOOR_ROLES.includes(role)));
+  }, [branchId]);
 
-  // Chime for new calls and newly ready orders.
+  // Chime for new calls and newly ready orders (ready counts as served straight away).
   useEffect(() => {
     if (!board) return;
     const keys = new Set([
       ...board.requests.map((r) => `r${r.id}`),
-      ...board.orders.filter((o) => o.status === "ready").map((o) => `o${o.id}`),
+      ...board.orders.filter((o) => o.status === "ready" || o.status === "served").map((o) => `o${o.id}`),
     ]);
     if (seen.current && soundOn && [...keys].some((k) => !seen.current!.has(k))) chime(audio.current);
     seen.current = new Set([...(seen.current ?? []), ...keys]);
@@ -74,9 +81,10 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
   if (signedOut) return <SignedOutScreen />;
 
   const requests = board?.requests ?? [];
-  const ready = (board?.orders ?? []).filter((o) => o.status === "ready");
+  // Finished in the last 10 minutes: take it to the table. No "Served" tap needed.
+  const ready = (board?.orders ?? []).filter((o) => o.status === "ready" || o.status === "served");
   const cooking = (board?.orders ?? []).filter((o) => ["placed", "accepted", "preparing"].includes(o.status));
-  const attention = requests.length + ready.length;
+  const attention = requests.length;
 
   return (
     <main className="flex min-h-dvh flex-col pb-12">
@@ -87,6 +95,11 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
             <ConciergeBell className="size-5" aria-hidden />
           </span>
           <h1 className="text-xl font-bold tracking-tight">Waiter</h1>
+          {!canManage && (
+            <Badge tone="neutral" icon={Eye}>
+              View only
+            </Badge>
+          )}
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="flex gap-1 rounded-2xl bg-[var(--chip)] p-1 text-sm font-semibold" role="tablist">
@@ -143,15 +156,17 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
                         {bill ? "Wants the bill" : "Calling waiter"} · <Clock className="size-3.5" aria-hidden /> {since(r.created_at, now).label} ago
                       </p>
                     </div>
-                    <Button icon={Check} disabled={busy === `r${r.id}`} onClick={() => act(`r${r.id}`, `requests/${r.id}/done`)}>
-                      Done
-                    </Button>
+                    {canManage && (
+                      <Button icon={Check} loading={busy === `r${r.id}`} onClick={() => act(`r${r.id}`, `requests/${r.id}/done`)}>
+                        Done
+                      </Button>
+                    )}
                   </Row>
                 );
               })}
             </Section>
 
-            <Section title="Ready to serve" icon={HandPlatter} count={ready.length} tone="brand" empty="Nothing waiting" loading={!board}>
+            <Section title="Just ready" icon={HandPlatter} count={ready.length} tone="brand" empty="Nothing new from the kitchen" loading={!board}>
               {ready.map((o: BoardOrder, i) => (
                 <Row key={o.id} tone="ok" index={i}>
                   <div className="min-w-0 flex-1">
@@ -160,9 +175,10 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
                     </p>
                     <p className="text-sm text-[var(--muted)]">{o.items.map((it) => `${it.quantity}× ${it.name.en}`).join(", ")}</p>
                   </div>
-                  <Button icon={CheckCheck} disabled={busy === `o${o.id}`} onClick={() => act(`o${o.id}`, `orders/${o.id}/status`, { status: "served" })}>
-                    Served
-                  </Button>
+                  <span className="flex items-center gap-1 text-sm text-[var(--muted)] tabular-nums">
+                    <Clock className="size-3.5" aria-hidden />
+                    {since(o.ready_at ?? o.placed_at, now).label}
+                  </span>
                 </Row>
               ))}
             </Section>
@@ -187,7 +203,7 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
           </div>
         ) : (
           <Section
-            title="Tap to mark sold out for today"
+            title={canManage ? "Tap to mark sold out for today" : "Sold out today"}
             icon={PackageX}
             count={menu?.filter((m) => m.sold_out).length ?? 0}
             tone="danger"
@@ -203,15 +219,19 @@ export default function WaiterBoard({ branchId }: { branchId: number }) {
                     {m.name.en} · {m.category}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  tone={m.sold_out ? "danger" : "neutral"}
-                  icon={m.sold_out ? Ban : Check}
-                  disabled={busy === `m${m.menu_item_id}`}
-                  onClick={() => act(`m${m.menu_item_id}`, `branches/${branchId}/menu/${m.menu_item_id}/sold-out`, { sold_out: !m.sold_out }, loadMenu)}
-                >
-                  {m.sold_out ? "Sold out" : "Available"}
-                </Button>
+                {canManage ? (
+                  <Button
+                    size="sm"
+                    tone={m.sold_out ? "danger" : "neutral"}
+                    icon={m.sold_out ? Ban : Check}
+                    loading={busy === `m${m.menu_item_id}`}
+                    onClick={() => act(`m${m.menu_item_id}`, `branches/${branchId}/menu/${m.menu_item_id}/sold-out`, { sold_out: !m.sold_out }, loadMenu)}
+                  >
+                    {m.sold_out ? "Sold out" : "Available"}
+                  </Button>
+                ) : (
+                  <Badge tone={m.sold_out ? "danger" : "neutral"}>{m.sold_out ? "Sold out" : "Available"}</Badge>
+                )}
               </Row>
             ))}
           </Section>

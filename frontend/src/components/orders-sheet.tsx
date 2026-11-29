@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, ChefHat, ConciergeBell, ReceiptText, UtensilsCrossed, XCircle, type LucideIcon } from "lucide-react";
+import { ChefHat, ConciergeBell, ReceiptText, UtensilsCrossed, XCircle, type LucideIcon } from "lucide-react";
 import type { Lang, OrderStatus, TableSessionState } from "@/lib/types";
 import { formatMoney } from "@/lib/money";
 import { pick, t } from "@/lib/i18n";
@@ -10,13 +10,12 @@ import { SuccessMark } from "./ui";
 const STEPS: { status: OrderStatus; icon: LucideIcon }[] = [
   { status: "placed", icon: ReceiptText },
   { status: "preparing", icon: ChefHat },
-  { status: "ready", icon: BellRing },
   { status: "served", icon: UtensilsCrossed },
 ];
 
 function stepIndex(status: OrderStatus): number {
   if (status === "accepted") return 0;
-  if (status === "completed") return 3;
+  if (status === "ready" || status === "completed") return 2;
   return STEPS.findIndex((s) => s.status === status);
 }
 

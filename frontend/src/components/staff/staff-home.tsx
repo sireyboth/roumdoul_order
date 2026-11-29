@@ -10,16 +10,19 @@ import {
   ClipboardPen,
   ConciergeBell,
   CupSoda,
+  History,
   KeyRound,
+  LayoutDashboard,
   LogIn,
   LogOut,
+  Package,
   Map as MapIcon,
   QrCode,
   ShieldCheck,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { CASHIER_ROLES, ORDER_ROLES, loadSession, saveSession, staffApi, type StaffBranch, type StaffSession } from "@/lib/staff";
+import { CASHIER_ROLES, LEADER_ROLES, ORDER_ROLES, STOCK_ROLES, loadSession, saveSession, staffApi, type StaffBranch, type StaffSession } from "@/lib/staff";
 import { Alert, Badge, Button, Field, inputClass } from "../ui";
 
 export default function StaffHome() {
@@ -132,7 +135,7 @@ export default function StaffHome() {
 
             {error && <Alert>{error}</Alert>}
 
-            <Button type="submit" size="lg" icon={LogIn} disabled={busy} className="w-full">
+            <Button type="submit" size="lg" icon={LogIn} loading={busy} className="w-full">
               {busy ? "Signing in..." : "Sign in"}
             </Button>
 
@@ -183,9 +186,9 @@ export default function StaffHome() {
             </div>
             <Badge tone="brand" className="capitalize">{branch.role}</Badge>
           </div>
-          <ul className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+          <ul className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {screensFor(branch).map((screen, i) => (
-              <li key={screen.href} className="anim-fade-up" style={{ "--i": 3 + b * 6 + i } as React.CSSProperties}>
+              <li key={screen.href} className="anim-fade-up" style={{ "--i": 3 + b * 8 + i } as React.CSSProperties}>
                 <ScreenCard {...screen} />
               </li>
             ))}
@@ -199,10 +202,27 @@ export default function StaffHome() {
 type Screen = { href: string; title: string; text: string; icon: LucideIcon; tone: "brand" | "accent" | "dark" | "neutral" };
 
 function screensFor(branch: StaffBranch): Screen[] {
+  const stock: Screen | false = Boolean(branch.stock) && STOCK_ROLES.includes(branch.role) && {
+    href: `/staff/stock?branch=${branch.id}`,
+    title: "Stock",
+    text: "Stock in, waste, counts and alerts.",
+    icon: Package,
+    tone: branch.role === "stock" ? "brand" : "neutral",
+  };
+
+  // Stock keepers only work with stock.
+  if (branch.role === "stock") return stock ? [stock] : [];
+
   const list: (Screen | false)[] = [
     { href: `/staff/kitchen?branch=${branch.id}&station=kitchen`, title: "Kitchen", text: "Food tickets: start, cook and mark ready.", icon: ChefHat, tone: "neutral" },
     { href: `/staff/kitchen?branch=${branch.id}&station=bar`, title: "Bar", text: "Drinks tickets for the bar counter.", icon: CupSoda, tone: "neutral" },
-    { href: `/staff/waiter?branch=${branch.id}`, title: "Waiter", text: "Table calls, ready dishes and sold-out items.", icon: ConciergeBell, tone: "neutral" },
+    {
+      href: `/staff/waiter?branch=${branch.id}`,
+      title: "Waiter",
+      text: CASHIER_ROLES.includes(branch.role) ? "Table calls, ready dishes and sold-out items." : "View only: table calls, ready dishes and sold-out items.",
+      icon: ConciergeBell,
+      tone: "neutral",
+    },
     ORDER_ROLES.includes(branch.role) && {
       href: `/staff/waiter/order?branch=${branch.id}`,
       title: "New order",
@@ -217,6 +237,21 @@ function screensFor(branch: StaffBranch): Screen[] {
       icon: Banknote,
       tone: "brand",
     },
+    LEADER_ROLES.includes(branch.role) && {
+      href: `/staff/manage?branch=${branch.id}`,
+      title: "Manage order",
+      text: "Busy time: order, kitchen, bar and bill for one table.",
+      icon: LayoutDashboard,
+      tone: "dark",
+    },
+    {
+      href: `/staff/history?branch=${branch.id}`,
+      title: "History",
+      text: CASHIER_ROLES.includes(branch.role) ? "Bills and orders of today, reprint receipts." : "Today's orders, including cancelled ones.",
+      icon: History,
+      tone: "neutral",
+    },
+    stock,
     ["owner", "manager"].includes(branch.role) && {
       href: `/staff/floor?branch=${branch.id}`,
       title: "Floor plan",

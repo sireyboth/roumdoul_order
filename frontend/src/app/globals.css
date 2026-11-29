@@ -16,6 +16,9 @@
   }
 }
 
+/* Manage order: all four quarters at once only on wide AND tall screens; otherwise tabs. */
+@custom-variant quad (@media (min-width: 1280px) and (min-height: 820px));
+
 /*
  * Design tokens. One font for every language: Kantumruy Pro draws Khmer and Latin
  * with the same weight and rhythm, so mixed Khmer/English lines look like one voice.
@@ -30,6 +33,9 @@
   --line: #e6e2d9;
   --chip: #efece5;
   --brand: #0d7a5a;
+  /* Roumdoul logo colours (the loader), the same on every palette. */
+  --logo: #a0504e;
+  --logo-2: #dfa23c;
   --brand-strong: #075a42;
   --brand-soft: #e3f3ec;
   --accent: #e7a33e;
@@ -64,6 +70,8 @@
     --line: #26302d;
     --chip: #1f2826;
     --brand: #2fb487;
+    --logo: #e09491;
+    --logo-2: #f0b65e;
     --brand-strong: #5fd0a7;
     --brand-soft: #143229;
     --accent: #f0b65e;
@@ -91,6 +99,8 @@
   --line: #26302d;
   --chip: #1f2826;
   --brand: #2fb487;
+  --logo: #e09491;
+  --logo-2: #f0b65e;
   --brand-strong: #5fd0a7;
   --brand-soft: #143229;
   --accent: #f0b65e;
@@ -371,6 +381,49 @@ body {
   }
 }
 
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toast-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+/* Toast card drops in from the top; the bar empties over --toast-ms. */
+.anim-toast-in {
+  animation: toast-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim-toast-bar {
+  animation: toast-bar var(--toast-ms, 4000ms) linear both;
+}
+/* Error alerts shake once so a failed save is noticed. */
+.anim-shake {
+  animation: shake 0.4s ease both;
+}
 .anim-fade-up {
   animation: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 40ms);
@@ -426,6 +479,155 @@ body {
   }
 }
 
+/* Logo loader (components/logo-loader.tsx): the Roumdoul mark fills up like liquid, a shine
+ * sweeps over it and a ring turns around it. The mark is a CSS mask, so any colour works. */
+.logo-mask {
+  -webkit-mask: url("./images/logo-mark.png") center / contain no-repeat;
+  mask: url("./images/logo-mark.png") center / contain no-repeat;
+}
+.ll {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--ll-size, 96px);
+  height: var(--ll-size, 96px);
+}
+.ll-mark {
+  position: relative;
+  height: 66%;
+  aspect-ratio: 154 / 256;
+  animation: ll-float 2.6s ease-in-out infinite;
+}
+.ll-mark > *,
+.ll-inline > * {
+  position: absolute;
+  inset: 0;
+}
+.ll-ghost {
+  background: var(--ll-color, var(--logo));
+  opacity: 0.16;
+}
+.ll-fill {
+  overflow: hidden;
+}
+.ll-wave {
+  position: absolute;
+  left: -60%;
+  width: 220%;
+  aspect-ratio: 1;
+  border-radius: 42%;
+  background: linear-gradient(180deg, var(--ll-color-2, var(--logo-2)) 0%, var(--ll-color, var(--logo)) 22%);
+  animation:
+    ll-spin 2.2s linear infinite,
+    ll-rise 2.4s cubic-bezier(0.55, 0, 0.35, 1) infinite alternate;
+}
+.ll-wave + .ll-wave {
+  opacity: 0.45;
+  border-radius: 38%;
+  animation-duration: 3.1s, 2.4s;
+  animation-direction: reverse, alternate;
+  animation-delay: 0s, -0.3s;
+}
+.ll-shine {
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.75) 50%, transparent 62%) 0 0 / 260% 100% no-repeat;
+  animation: ll-shine 2.4s ease-in-out infinite;
+}
+.ll-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, transparent 0 50%, var(--ll-color-2, var(--logo-2)) 78%, var(--ll-color, var(--logo)) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  animation: ll-spin 1.2s linear infinite;
+}
+.ll-dot {
+  position: absolute;
+  inset: 0;
+  animation: ll-spin 1.2s linear infinite;
+}
+.ll-dot::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 9999px;
+  background: var(--ll-color, var(--logo));
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ll-color, var(--logo)) 55%, transparent);
+}
+.ll-halo {
+  position: absolute;
+  inset: 12%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ll-color, var(--logo)) 24%, transparent), transparent 70%);
+  animation: ll-breathe 2.4s ease-in-out infinite;
+}
+/* Small version inside a button: just the filling mark, in the button's text colour. */
+.ll-inline {
+  --ll-color: currentColor;
+  --ll-color-2: currentColor;
+  position: relative;
+  display: inline-block;
+  height: 1.4em;
+  aspect-ratio: 154 / 256;
+}
+.ll-inline .ll-ghost {
+  opacity: 0.3;
+}
+/* Covers a sheet while it saves: blocks taps at once, shows itself after a short moment. */
+.busy-cover {
+  animation: fade-in 0.25s 0.12s ease both;
+}
+@keyframes ll-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes ll-rise {
+  from {
+    top: 104%;
+  }
+  to {
+    top: -20%;
+  }
+}
+@keyframes ll-shine {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -30% 0;
+  }
+}
+@keyframes ll-float {
+  0%,
+  100% {
+    translate: 0 2%;
+  }
+  50% {
+    translate: 0 -3%;
+  }
+}
+@keyframes ll-breathe {
+  0%,
+  100% {
+    scale: 0.85;
+    opacity: 0.6;
+  }
+  50% {
+    scale: 1.12;
+    opacity: 1;
+  }
+}
+@keyframes ll-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -433,6 +635,20 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  /* The logo still says "busy": full colour with a slow fade instead of moving parts. */
+  .ll-wave {
+    animation: none !important;
+    top: -20%;
+  }
+  .ll-ring,
+  .ll-dot,
+  .ll-shine {
+    display: none;
+  }
+  .ll-mark,
+  .ll-inline {
+    animation: ll-pulse 0.9s ease-in-out infinite alternate !important;
   }
 }
 

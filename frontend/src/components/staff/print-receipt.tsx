@@ -129,12 +129,12 @@ export default function PrintReceipt({ billId, auto }: { billId: number; auto: b
               <div key={i}>
                 <Row left={METHOD[p.method] ?? p.method} right={money(p.amount)} />
                 {p.tendered_amount !== null && p.tendered_currency && (
-                  <Row left="  ទទួល Received" right={formatMoney(p.tendered_amount, p.tendered_currency)} small />
+                  <Row left="ទទួល Received" right={formatMoney(p.tendered_amount, p.tendered_currency)} small />
                 )}
                 {p.change_amount > 0 && p.change_currency && (
-                  <Row left="  ប្រាក់អាប់ Change" right={formatMoney(p.change_amount, p.change_currency)} small />
+                  <Row left="ប្រាក់អាប់ Change" right={formatMoney(p.change_amount, p.change_currency)} small />
                 )}
-                {p.reference && <Row left="  Ref" right={p.reference} small />}
+                {p.reference && <Row left="Ref" right={p.reference} small />}
               </div>
             ))}
           </>
@@ -156,7 +156,7 @@ export default function PrintReceipt({ billId, auto }: { billId: number; auto: b
         <Rule />
         <footer className="text-center">
           {branch.footer ? <p className="whitespace-pre-line">{branch.footer}</p> : <p>សូមអរគុណ! Thank you!</p>}
-          <p className="mt-1 text-[10px]">Roumdoul Order</p>
+          <p className="mt-1 text-[10px]">Made by Roumdoul</p>
         </footer>
       </div>
     </>
