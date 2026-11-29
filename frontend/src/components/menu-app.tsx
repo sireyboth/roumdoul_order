@@ -6,7 +6,7 @@ import {
   Armchair,
   ChevronRight,
   ConciergeBell,
-  Languages,
+  Layers,
   MapPin,
   Plus,
   ReceiptText,
@@ -22,7 +22,9 @@ import { ApiError, getSession, newKey, placeOrder, requestService } from "@/lib/
 import { LocationError, forgetPhoneLocation, getPhoneLocation, type PhoneLocation } from "@/lib/location";
 import LocationSheet, { type LocStage } from "./location-sheet";
 import { formatMoney, percentOf, toRiel } from "@/lib/money";
-import { pick, t } from "@/lib/i18n";
+import { isLang, otherName, pick, t } from "@/lib/i18n";
+import LanguagePicker from "./language-picker";
+import FeedbackForm from "./feedback-form";
 import ItemSheet, { MAX_QUANTITY, canQuickAdd, defaultsFor, lineFor } from "./item-sheet";
 import CartSheet, { CartPanel } from "./cart-sheet";
 import OrdersSheet from "./orders-sheet";
@@ -56,11 +58,15 @@ function writeStorage(key: string, value: unknown) {
 function matches(item: MenuItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [item.name.km, item.name.en, item.name.zh, item.description.km, item.description.en].some((s) => s?.toLowerCase().includes(q));
+  return [item.name.km, item.name.en, item.name.zh, item.description.km, item.description.en, item.description.zh].some((s) => s?.toLowerCase().includes(q));
 }
 
 export default function MenuApp({ menu, token }: { menu: TableMenu; token: string }) {
   const { company } = menu;
+  const languages = useMemo<Lang[]>(() => {
+    const list = (company.languages ?? []).filter(isLang);
+    return list.length ? list : ["km", "en"];
+  }, [company.languages]);
   const [lang, setLang] = useState<Lang>("km");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [openItem, setOpenItem] = useState<MenuItem | null>(null);
@@ -76,6 +82,8 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
   const [calling, setCalling] = useState<"waiter" | "bill" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [thanks, setThanks] = useState(false);
+  // The paid visit this phone may rate (its private reference), shown in the thank-you sheet.
+  const [rateRef, setRateRef] = useState<string | null>(null);
   const [upsell, setUpsell] = useState<{ item: MenuItem; list: MenuItem[] } | null>(null);
   const [locSheet, setLocSheet] = useState<{ stage: LocStage; retry: () => void } | null>(null);
   // One key per cart submission: a retry after a dropped connection can never create a second order.
@@ -88,24 +96,27 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
   const cartKey = `tok-cart-${token}-${menu.menu_version.split(".")[0]}`;
   // Remembers that this phone took part in the current visit, so only it says "Paid, thank you".
   const visitKey = `tok-visit-${token}`;
+  const refKey = `tok-ref-${token}`;
 
   // Restore language and cart after the first render (server HTML has no access to storage).
   // Reading storage during render would make server and client HTML differ, so it happens once here.
   // Saving waits until restoring is done, or the empty first render would overwrite what was saved.
   const [restored, setRestored] = useState(false);
   useEffect(() => {
+    // The phone's last choice if this restaurant writes in it, else the restaurant's main language.
+    const saved = readStorage<string>("tok-lang", "");
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLang(readStorage<Lang>("tok-lang", "km"));
+    setLang(isLang(saved) && languages.includes(saved) ? saved : languages[0]);
     setCart(readStorage<CartLine[]>(cartKey, []));
     setRestored(true);
-  }, [cartKey]);
+  }, [cartKey, languages]);
 
   useEffect(() => {
     if (restored) writeStorage(cartKey, cart);
   }, [cart, cartKey, restored]);
   useEffect(() => {
     if (restored) writeStorage("tok-lang", lang);
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
   }, [lang, restored]);
 
   const refreshSession = useCallback(async () => {
@@ -114,17 +125,20 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
       setSession(next);
       if (next.status === "open" || next.status === "bill_requested") {
         writeStorage(visitKey, true);
+        if (next.visit_ref) writeStorage(refKey, next.visit_ref);
       } else if (next.status === "none" && readStorage<boolean>(visitKey, false)) {
         writeStorage(visitKey, false);
         if (next.last_visit?.result === "paid") {
           setOrdersOpen(false);
+          setRateRef(readStorage<string | null>(refKey, null));
           setThanks(true);
         }
+        writeStorage(refKey, null);
       }
     } catch {
       /* keep the last known state; the next poll will try again */
     }
-  }, [token, visitKey]);
+  }, [token, visitKey, refKey]);
 
   // Order status updates: instantly when live updates work, otherwise every 5 seconds while visible.
   const live = useLive(session?.live_channel ?? null, false, () => void refreshSession());
@@ -227,6 +241,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
             menu_item_id: line.itemId,
             quantity: line.quantity,
             option_ids: line.optionIds,
+            parts: line.parts,
             note: line.note || undefined,
           })),
           location,
@@ -403,15 +418,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[var(--bg)] to-transparent sm:h-28" />
 
           <div className="relative mx-auto flex h-full w-full max-w-[1440px] items-start justify-end gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+14px)] sm:px-6 lg:px-10">
-            <button
-              type="button"
-              onClick={() => setLang(lang === "km" ? "en" : "km")}
-              className="flex h-10 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white ring-1 ring-white/25 backdrop-blur-md transition hover:bg-white/25"
-              aria-label="Change language"
-            >
-              <Languages className="size-4" />
-              {lang === "km" ? "English" : "ខ្មែរ"}
-            </button>
+            <LanguagePicker languages={languages} lang={lang} onChange={setLang} />
             <ThemeToggle tone="glass" />
           </div>
         </div>
@@ -586,7 +593,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
               >
                 <div className="mb-4 flex items-baseline gap-3">
                   <h2 className="text-xl font-bold sm:text-2xl">{pick(category.name, lang)}</h2>
-                  <span className="text-sm text-[var(--muted)]">{pick(category.name, lang === "km" ? "en" : "km")}</span>
+                  <span className="text-sm text-[var(--muted)]">{otherName(category.name, lang)}</span>
                 </div>
                 <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
                   {category.items.map((item, i) => (
@@ -654,20 +661,6 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
         </div>
       )}
 
-      {openItem && (
-        <ItemSheet
-          key={openItem.id}
-          item={openItem}
-          lang={lang}
-          currency={company.currency}
-          onClose={() => setOpenItem(null)}
-          onAdd={(line) => {
-            setOpenItem(null);
-            addLine(line);
-          }}
-        />
-      )}
-
       {upsell && (
         <Sheet onClose={() => setUpsell(null)} label={t("goesWellWith", lang)} size="lg">
           <div className="flex items-center gap-3 pr-10">
@@ -732,6 +725,22 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
         />
       )}
 
+      {/* After the cart, so an item picked from the cart's suggestions opens on top of it. */}
+      {openItem && (
+        <ItemSheet
+          key={openItem.id}
+          item={openItem}
+          lang={lang}
+          currency={company.currency}
+          onClose={() => setOpenItem(null)}
+          onAdd={(line) => {
+            setOpenItem(null);
+            // From the open cart: no "Goes well with" pop-up, the cart already shows suggestions.
+            addLine(line, !cartOpen);
+          }}
+        />
+      )}
+
       {ordersOpen && session && session.orders.length > 0 && (
         <OrdersSheet
           session={session}
@@ -758,6 +767,7 @@ export default function MenuApp({ menu, token }: { menu: TableMenu; token: strin
               {company.name}
             </div>
           </div>
+          {rateRef && <FeedbackForm token={token} visitRef={rateRef} lang={lang} />}
           <button
             type="button"
             onClick={() => setThanks(false)}
@@ -807,7 +817,7 @@ function ItemCard({
   onOpen: () => void;
   onAdd: () => void;
 }) {
-  const other = pick(item.name, lang === "km" ? "en" : "km");
+  const other = otherName(item.name, lang);
   return (
     <li className="anim-fade-up" style={{ "--i": Math.min(index, 8) } as React.CSSProperties}>
       <div
@@ -827,6 +837,11 @@ function ItemCard({
           {soldOut && (
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-sm font-bold text-white">{t("soldOut", lang)}</span>
           )}
+          {item.type === "combo" && (
+            <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-xs font-bold text-white shadow-card dark:text-[#1a1206]">
+              <Layers className="size-3.5" aria-hidden /> {t("setBadge", lang)}
+            </span>
+          )}
           {inCart > 0 && (
             <span key={inCart} className="anim-pop absolute top-2 left-2 grid h-7 min-w-7 place-items-center rounded-full bg-[var(--brand)] px-2 text-xs font-bold text-white shadow-card dark:text-[#06140f]">
               {inCart}×
@@ -835,7 +850,7 @@ function ItemCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col py-1 pr-1 sm:p-4">
           <p className="leading-snug font-bold">{pick(item.name, lang)}</p>
-          {other && other !== pick(item.name, lang) && <p className="truncate text-sm text-[var(--muted)]">{other}</p>}
+          {other && <p className="truncate text-sm text-[var(--muted)]">{other}</p>}
           {pick(item.description, lang) && <p className="mt-1 line-clamp-2 hidden text-sm text-[var(--muted)] sm:block">{pick(item.description, lang)}</p>}
           <div className="mt-auto flex items-center justify-between gap-2 pt-2">
             <span className="text-lg font-bold tabular-nums">{price}</span>

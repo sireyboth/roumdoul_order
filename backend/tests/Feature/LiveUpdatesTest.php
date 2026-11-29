@@ -55,7 +55,7 @@ class LiveUpdatesTest extends TestCase
     public function test_a_new_order_tells_the_branch_and_the_table_once(): void
     {
         Bus::fake([BroadcastEvent::class]);
-        $rice = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
 
         // Order, visit and audit rows are all saved, but each channel hears about it once.
         app(OrderPlacer::class)->place($this->table, [['menu_item_id' => $rice->id, 'quantity' => 1]], idempotencyKey: (string) Str::uuid());
@@ -70,7 +70,7 @@ class LiveUpdatesTest extends TestCase
     {
         config(['broadcasting.default' => 'null']);
         Bus::fake([BroadcastEvent::class]);
-        $rice = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
 
         app(OrderPlacer::class)->place($this->table, [['menu_item_id' => $rice->id, 'quantity' => 1]], idempotencyKey: (string) Str::uuid());
         Live::flush();

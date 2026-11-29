@@ -351,16 +351,14 @@ Indexes: `(branch_id, table_area_id)`
 
 ### `categories`
 
-Menu sections (Khmer / English / Chinese names). `branch_id` empty = the company's; set = one branch's own (see `menu_items`).
+Menu sections. Names are JSON per language (see **Menu names** below). `branch_id` empty = the company's; set = one branch's own (see `menu_items`).
 
 | Column | Type | Null | Default | References |
 |---|---|---|---|---|
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
 | `branch_id` | integer | yes |  | branches.id (null on delete) |
-| `name_km` | varchar |  |  |  |
-| `name_en` | varchar |  |  |  |
-| `name_zh` | varchar | yes |  |  |
+| `name` | json |  |  | `{"km","en","zh"}`; empty languages are not stored |
 | `image_path` | varchar | yes |  |  |
 | `is_active` | tinyint |  | 1 |  |
 | `sort_order` | integer |  | 0 |  |
@@ -379,11 +377,8 @@ The menu. `branch_id` empty = a company item (owner; `branch_menu_items.is_avail
 | `company_id` | integer |  |  | companies.id (cascade) |
 | `branch_id` | integer | yes |  | branches.id (null on delete) |
 | `category_id` | integer |  |  | categories.id (restrict) |
-| `name_km` | varchar |  |  |  |
-| `name_en` | varchar |  |  |  |
-| `name_zh` | varchar | yes |  |  |
-| `description_km` | text | yes |  |  |
-| `description_en` | text | yes |  |  |
+| `name` | json |  |  | `{"km","en","zh"}`; empty languages are not stored |
+| `description` | json | yes |  | same shape as `name` |
 | `image_path` | varchar | yes |  |  |
 | `price` | integer |  |  |  |
 | `sku` | varchar | yes |  |  |
@@ -405,8 +400,7 @@ Size, Sugar, Ice, Extras… `min_select`/`max_select` define required / optional
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
 | `branch_id` | integer | yes |  | branches.id (null on delete) |
-| `name_km` | varchar |  |  |  |
-| `name_en` | varchar |  |  |  |
+| `name` | json |  |  | `{"km","en","zh"}`; empty languages are not stored |
 | `min_select` | integer |  | 0 |  |
 | `max_select` | integer |  | 1 |  |
 | `sort_order` | integer |  | 0 |  |
@@ -422,8 +416,7 @@ Choices inside a group, each with `price_delta` (minor units).
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
 | `option_group_id` | integer |  |  | option_groups.id (cascade) |
-| `name_km` | varchar |  |  |  |
-| `name_en` | varchar |  |  |  |
+| `name` | json |  |  | `{"km","en","zh"}`; empty languages are not stored |
 | `price_delta` | integer |  | 0 |  |
 | `is_default` | tinyint |  | 0 |  |
 | `is_active` | tinyint |  | 1 |  |
@@ -540,8 +533,9 @@ Snapshot of what was ordered: names, station, unit price incl. options, quantity
 | `company_id` | integer |  |  | companies.id (restrict) |
 | `order_id` | integer |  |  | orders.id (cascade) |
 | `menu_item_id` | integer | yes |  | menu_items.id (set null) |
-| `name_km` | varchar |  |  |  |
-| `name_en` | varchar |  |  |  |
+| `name_km` | varchar |  |  | Khmer name (English if none): staff screens, receipts |
+| `name_en` | varchar |  |  | English name (Khmer if none): reports, exports |
+| `names` | json | yes |  | every language at order time, for the guest's tracking screen (null on orders before 29 Nov 2026) |
 | `station` | varchar |  |  | where the ticket really went at this branch: kitchen, bar, or counter (no screen) |
 | `unit_price` | integer |  |  |  |
 | `quantity` | integer |  |  |  |
@@ -779,18 +773,40 @@ Every change. `company_id, branch_id, ingredient_id, stock_batch_id, stock_recei
 
 `stock_warn_days` (default 3: expires within = Medium alert), `stock_notice_days` (default 7: Low alert).
 
-## Still awaiting the owner
+## Menu names in several languages (29 Nov 2026)
 
-**Translatable names (proposed fix #6):** replace `name_km` / `name_en` / `name_zh` (and `description_*`) on `categories`, `menu_items`, `option_groups`, `options` with JSON `name` / `description` (`{"km","en","zh",...}`) and add `companies.languages` JSON. Chinese is missing on options today; JSON lets a restaurant add any language without a schema change. Order item snapshots would then store the JSON too. Not built until the owner decides.
+`categories`, `menu_items`, `option_groups`, `options` store `name` (and `menu_items.description`) as JSON: `{"km": "...", "en": "...", "zh": "..."}` (cast `App\Casts\TranslatedText`: trimmed, empty languages dropped, Khmer and Chinese stored as real characters). Supported languages: `App\Support\MenuLanguages::SUPPORTED`. `companies.languages` (JSON list, null = `["km","en"]`) = the languages a restaurant writes in; the first is its main language and is required on every name. A missing name falls back to English, then Khmer. In PHP `$item->name_en` / `name_km` / `name_zh` still work (trait `HasTranslatedName`), but database queries must use `name->en` or `whereNameLike()`. Order item snapshots copy all languages in `order_items.names` and options' `names`.
+
+## Set menus (Feature::Combos, 29 Nov 2026)
+
+`menu_items.type` (`single` default, `combo` = a set: its own price, station always `counter`, no option groups or recipe of its own).
+
+### `combo_steps`
+
+One pick of a set ("Pick a drink"). `company_id, menu_item_id` (the set, cascade), `name` (JSON per language), `sort_order`. Index `(menu_item_id, sort_order)`.
+
+### `combo_choices`
+
+What a step offers. `company_id, combo_step_id` (cascade), `menu_item_id` (a normal item, cascade), `extra_price` (minor units, added to the set price), `sort_order`. Unique `(combo_step_id, menu_item_id)`. A choice is offered only while its item is active and sold at the branch; a step with nothing left hides the set.
+
+### `order_items` (added)
+
+`parent_id` (order_items.id, cascade): a part of a set. The set row carries the price (set price + extra prices + the parts' option prices) and station `counter`; each part row has price 0, its own station, options and quantity (= the set's). The API sends `kind` (`item`, `set`, `part`) and, for parts, `set` (the set's name).
+
+## Customer feedback (29 Nov 2026)
+
+### `feedbacks`
+
+Stars and a comment from the guest after paying. One per bill (`bill_id` unique), only from a phone that was at the table during the visit (it sends back the visit's private `visit_ref`, `TableSession::visitRef()`), within 6 hours of paying. `company_id, branch_id, bill_id, dining_table_id` (null on delete), `rating` (1-5), `comment` (500), `language` (the guest's menu language), `business_date`. Index `(company_id, branch_id, business_date)`. 1-3 stars send a Telegram alert; 4-5 stars get the Google review link.
+
+### `companies` (added)
+
+`languages` (JSON, see above), `google_review_url` (offered to happy guests).
 
 ## Planned for Step 2 (not built)
 
 | Feature | Tables |
 |---|---|
 | Upsell suggestions | basic `menu_item_suggestions` built (see Menu); still planned: special price on the suggestion, shown/accepted counts for reports |
-| Combo / set menus | `menu_items.type` (`single`/`combo`) + `combo_components (combo_item_id, menu_item_id, quantity, group, extra_price)` |
-| Customer feedback | `feedbacks (bill_id unique, rating 1-5, comment, created_at)` |
-| Multi-language | `name_zh` on `option_groups`/`options`; `companies.languages` JSON |
 | Kiosk mode | `dining_tables.kind` (`table`/`kiosk`/`counter`); `orders.source = kiosk` |
-| Multi-branch comparison | none: reads `daily_branch_sales` |
 | Automatic KHQR | `payments.reference` + webhook log table `payment_events` |

@@ -35,7 +35,8 @@ type Receipt = {
     remaining: number;
     remaining_khr: number;
   };
-  lines: { name: Names; options: Names[]; note: string | null; quantity: number; unit_price: number; line_total: number }[];
+  /** kind "part" = a part of the set line above it (no price of its own). */
+  lines: { kind?: "item" | "set" | "part"; name: Names; options: Names[]; note: string | null; quantity: number; unit_price: number; line_total: number }[];
   payments: {
     method: string;
     amount: number;
@@ -90,7 +91,14 @@ export default function PrintReceipt({ billId, auto }: { billId: number; auto: b
         <Rule />
 
         <ul className="flex flex-col gap-1">
-          {data.lines.map((line, i) => (
+          {data.lines.map((line, i) =>
+            line.kind === "part" ? (
+              <li key={i} className="pl-4 text-[11px]">
+                ↳ {line.name.km || line.name.en}
+                {line.name.km && line.name.en ? ` (${line.name.en})` : ""}
+                {line.options.length > 0 && ` · ${line.options.map((o) => o.en || o.km).join(", ")}`}
+              </li>
+            ) : (
             <li key={i}>
               <div className="flex justify-between gap-2">
                 <span className="min-w-0">
@@ -105,7 +113,8 @@ export default function PrintReceipt({ billId, auto }: { billId: number; auto: b
                 {line.note && ` · “${line.note}”`}
               </div>
             </li>
-          ))}
+            ),
+          )}
         </ul>
 
         <Rule />

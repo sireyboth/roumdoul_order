@@ -46,6 +46,7 @@ class PublicPlanController extends Controller
                     ->values(),
             ]);
 
-        return response()->json(['data' => $plans]);
+        // Trial length for "Free for N days" on the start page (TRIAL_DAYS).
+        return response()->json(['data' => $plans, 'meta' => ['trial_days' => (int) config('app.trial_days')]]);
     }
 }

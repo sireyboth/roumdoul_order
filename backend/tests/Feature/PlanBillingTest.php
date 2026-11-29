@@ -266,8 +266,8 @@ class PlanBillingTest extends TestCase
         $this->assertTeamTold('read-only', '012 345 678');
 
         $this->asOwner();
-        Livewire::test(ListCategories::class)->callAction('create', ['name_km' => 'នំ', 'name_en' => 'Cakes']);
-        $this->assertFalse(Category::query()->where('name_en', 'Cakes')->exists());
+        Livewire::test(ListCategories::class)->callAction('create', ['name.km' => 'នំ', 'name.en' => 'Cakes']);
+        $this->assertFalse(Category::query()->where('name->en', 'Cakes')->exists());
         $this->get('/app/demo-cafe')->assertOk()->assertSee('Read-only');
 
         // Paying still works while read-only.
@@ -292,7 +292,7 @@ class PlanBillingTest extends TestCase
         $this->company->update(['telegram_chat_id' => '-100shop']);
         $table = DiningTable::query()->where('company_id', $this->company->id)->where('name', 'T1')->firstOrFail();
         $item = MenuItem::query()->where('company_id', $this->company->id)->whereHas('suggestions')->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
         $order = app(OrderPlacer::class)->place($table, [['menu_item_id' => $rice->id, 'quantity' => 1, 'option_ids' => $rice->optionGroups->flatMap->options->where('name_en', 'Not spicy')->pluck('id')->all()]], idempotencyKey: (string) Str::uuid());
         $token = $this->postJson('/api/staff/login', ['email' => 'cashier@roumdoul.test', 'password' => 'password'])->json('data.token');
 

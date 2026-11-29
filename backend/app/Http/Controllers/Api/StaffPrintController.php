@@ -114,6 +114,9 @@ class StaffPrintController extends Controller
 
         if ($station = $data['station'] ?? null) {
             $row['items'] = array_values(array_filter($row['items'], fn ($i) => $i['station'] === $station));
+        } else {
+            // A set's own row is only the price: the kitchen needs its parts.
+            $row['items'] = array_values(array_filter($row['items'], fn ($i) => $i['kind'] !== 'set'));
         }
 
         return response()->json(['data' => $row + [
@@ -133,10 +136,13 @@ class StaffPrintController extends Controller
     private static function lines(iterable $items): array
     {
         $lines = [];
+        $presented = OrderPresenter::items($items);
 
-        foreach ($items as $item) {
+        foreach (collect($items)->sortBy('id')->values() as $i => $item) {
+            $kind = $presented[$i]['kind'];
             $options = collect($item->options ?? [])->map(fn ($o) => ['km' => $o['name_km'], 'en' => $o['name_en']])->values()->all();
-            $key = implode('|', [$item->menu_item_id, $item->unit_price, $item->note, json_encode($options)]);
+            // A set and its parts stay together and in order: never merged with other lines.
+            $key = $kind === 'item' ? implode('|', [$item->menu_item_id, $item->unit_price, $item->note, json_encode($options)]) : 'row:'.$item->id;
 
             if (isset($lines[$key])) {
                 $lines[$key]['quantity'] += $item->quantity;
@@ -146,6 +152,7 @@ class StaffPrintController extends Controller
             }
 
             $lines[$key] = [
+                'kind' => $kind,
                 'name' => ['km' => $item->name_km, 'en' => $item->name_en],
                 'options' => $options,
                 'note' => $item->note,

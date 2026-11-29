@@ -48,8 +48,8 @@ class ShiftTest extends TestCase
     private function bill(string $tableName): Bill
     {
         $table = DiningTable::query()->where('branch_id', $this->branch->id)->where('name', $tableName)->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
         $pick = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->all();
 
         $order = app(OrderPlacer::class)->place($table, [

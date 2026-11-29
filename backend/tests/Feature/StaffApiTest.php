@@ -43,8 +43,8 @@ class StaffApiTest extends TestCase
 
     private function placeOrder(): Order
     {
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
         $pick = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->all();
 
         return app(OrderPlacer::class)->place($this->table, [
@@ -163,7 +163,7 @@ class StaffApiTest extends TestCase
         $url = "/api/public/tables/{$this->table->qr_token}/requests";
         $this->postJson($url, ['type' => 'waiter'])->assertCreated();
         $branchId = $this->table->branch_id;
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
 
         // The waiter sees the call, but cannot clear it, mark sold out or move orders.
         $waiter = $this->token('waiter@roumdoul.test');

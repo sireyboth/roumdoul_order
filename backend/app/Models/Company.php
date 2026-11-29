@@ -19,9 +19,9 @@ class Company extends Model implements HasAvatar, HasName
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'name', 'slug', 'email', 'phone', 'contact_telegram', 'logo_path', 'cover_path', 'tagline', 'khqr_image_path', 'timezone', 'currency', 'khr_per_usd',
+        'name', 'slug', 'email', 'phone', 'contact_telegram', 'logo_path', 'cover_path', 'tagline', 'khqr_image_path', 'timezone', 'currency', 'languages', 'khr_per_usd',
         'vat_bp', 'service_charge_bp', 'prices_include_vat', 'status', 'trial_ends_at',
-        'telegram_chat_id', 'coreos_company_id', 'stock_warn_days', 'stock_notice_days',
+        'telegram_chat_id', 'google_review_url', 'coreos_company_id', 'stock_warn_days', 'stock_notice_days',
     ];
 
     protected function casts(): array
@@ -30,6 +30,7 @@ class Company extends Model implements HasAvatar, HasName
             'status' => CompanyStatus::class,
             'trial_ends_at' => 'datetime',
             'prices_include_vat' => 'boolean',
+            'languages' => 'array',
             'stock_warn_days' => 'integer',
             'stock_notice_days' => 'integer',
         ];

@@ -56,6 +56,16 @@ class TableSession extends Model
         return $this->hasMany(ServiceRequest::class);
     }
 
+    /**
+     * A private reference for this visit, given only to phones while the visit is open.
+     * After paying, the phone sends it back with its feedback: a guest who scans the QR
+     * later never sees it, so they can't rate someone else's meal.
+     */
+    public function visitRef(): string
+    {
+        return substr(hash_hmac('sha256', 'visit:'.$this->getKey(), (string) config('app.key')), 0, 32);
+    }
+
     public function isOpen(): bool
     {
         return $this->status !== 'closed';

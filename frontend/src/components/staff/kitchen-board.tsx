@@ -234,6 +234,7 @@ export default function KitchenBoard({ branchId, station }: { branchId: number; 
                             <p className="text-lg font-semibold">{item.name.km || item.name.en}</p>
                             {item.name.km && item.name.en && <p className="text-sm text-white/50">{item.name.en}</p>}
                             {item.options.length > 0 && <p className="text-sm text-white/75">{item.options.map((o) => o.en).join(", ")}</p>}
+                            {item.kind === "part" && item.set && <p className="text-xs font-semibold tracking-wide text-sky-300 uppercase">Set · {item.set.en || item.set.km}</p>}
                             {item.note && (
                               <p className="mt-1 flex items-start gap-1.5 text-sm font-semibold text-amber-300">
                                 <StickyNote className="mt-0.5 size-4 shrink-0" aria-hidden />

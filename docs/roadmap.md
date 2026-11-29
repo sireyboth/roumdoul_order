@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal of **Step 1**: sellable to real cafés and restaurants. Step 2 adds features that beat competitors. Status as of 7 Oct 2026.
+Goal of **Step 1**: sellable to real cafés and restaurants. Step 2 adds features that beat competitors. Status as of 29 Nov 2026.
 
 ## Owner's feature list → where it lands
 
@@ -18,16 +18,16 @@ Goal of **Step 1**: sellable to real cafés and restaurants. Step 2 adds feature
 | Upsell suggestions | 2 | basic version done (Goes well with pop-up; special price + reports still planned) |
 | Floor plan (drawn table layout on staff screens) | extra | ✅ backend done: `floor_plans`, `GET/PUT /api/staff/branches/{id}/floor-plan` (owner/manager edit) |
 | Restaurant branding (logo, cover photo, tagline) | extra | ✅ logo required at sign-up; cover + tagline on the customer menu |
-| Combo / set menus | 2 | planned |
-| Customer feedback after paying | 2 | planned |
-| Multi-language menu (Chinese etc.) | 2 | planned. Chinese names exist on categories/items only; translatable JSON names proposed for B1 |
+| Combo / set menus | 2 | ✅ done (29 Nov 2026): Pro and Chain |
+| Customer feedback after paying | 2 | ✅ done (29 Nov 2026) |
+| Multi-language menu (Chinese etc.) | 2 | ✅ done (29 Nov 2026): JSON names, ខ្មែរ / English / 中文 |
 | Ordering kiosk mode | 2 | planned |
-| Multi-branch comparison | 2 | planned (reads `daily_branch_sales`) |
-| Automatic KHQR confirmation | 2 | planned (needs bank merchant approval – start the application early) |
-| Split bill by person | 2 | recommended for Step 2 |
+| Multi-branch comparison | 2 | ✅ done (29 Nov 2026): Sales → Compare branches, Chain plan |
+| Automatic KHQR confirmation | 2 | not now (owner, 29 Nov 2026); needs bank merchant approval |
+| Split bill by person | – | not planned: owner says few guests do it (29 Nov 2026) |
 | AI menu import (photo → menu) | 3 | future |
-| Pre-order / pickup | ? | owner still deciding (B1 prepares orders without a table) |
-| Delivery integration | ? | owner still deciding |
+| Pre-order / pickup | later | waits for automatic payment (owner, 29 Nov 2026) |
+| Delivery integration | later | waits for automatic payment (owner, 29 Nov 2026) |
 
 ## Done
 
@@ -101,4 +101,18 @@ Later: purchase orders sent to suppliers, transfers between branches, a Telegram
 Owned branches stay in one company. Categories, option groups and menu items have **Belongs to**: the company (owner; **Sold at** ticks branches) or one branch (that branch's manager creates and changes them; nobody else sees them). Managers see company items read only and can't open Restaurant settings, Your plan or add branches. Owner: **Make it a company item**. Franchises (another owner) are a later feature: `docs/step2-features.md` → Franchises.
 
 ## Step 2 (after Step 1 is selling)
-Upsell, combos, feedback, multi-language, kiosk, multi-branch comparison, automatic KHQR, split bill by person. Design for each: `docs/step2-features.md`.
+Design for each: `docs/step2-features.md`.
+
+Owner's decisions (29 Nov 2026): keep discounts as built (manager PIN + reason); switch menu names to JSON translations; no split bill by person; pickup and delivery wait for automatic payment; automatic KHQR not now.
+
+### Done (29 Nov 2026)
+- **Menu languages**: `name` / `description` are JSON per language on categories, items, option groups and options (`App\Support\MenuLanguages`, cast `TranslatedText`, trait `HasTranslatedName` keeps `name_km` / `name_en` / `name_zh` working in PHP). Restaurant settings → **Menu languages** (main + extra); one box per language in the menu forms; back-office search looks in every language. Customer: language picker (ខ្មែរ / English / 中文, remembered on the phone), all screen text in Chinese too; order lines keep every language (`order_items.names`). Demo café uses all three.
+- **Guest feedback**: after paying, the phone that was at the table rates 1–5 stars + comment (proved by the visit's private `visit_ref`, one per bill, 6 hours). 4–5 → Google review link (Restaurant settings → Profile); 1–3 → Telegram alert. Back office: Sales → Guest feedback (average this week vs last, unhappy guests). Free on every plan.
+- **Compare branches** (`Feature::MultiBranchReports`, Chain plan): Sales → Compare branches, last 7 / 30 / 90 days vs the period before: sales, bills, average bill, cancellations, discounts, best sellers per branch, busy-hours grid. Reads the report tables; busy hours from orders.
+
+- **Guest feedback is a plan feature** (`Feature::Feedback`): the team ticks it per plan in /admin. Seed: Starter, Pro, Chain. Existing databases: tick it in /admin > Plans.
+- **Set menus** (`Feature::Combos`, Pro and Chain): a menu item of type "combo" with its own price and steps ("Pick a drink", "Pick a bite"), each offering normal menu items, some with an extra price. The guest picks one per step with that item's own options (size, sugar); the phone shows how much the set saves. An order line for a set is one priced row plus a $0 row per part (`order_items.parent_id`): each part goes to its own Kitchen / Bar screen and ticket, takes its own recipe from stock and counts in best sellers; the set counts once in "items sold". Back office: Menu items → "This is: A set menu" → Set tab. Demo: Breakfast set.
+
+### Still open
+- **Kiosk mode**: not built yet (shows as "Coming soon" on the plans).
+- Upsell: special price and shown / added counts.

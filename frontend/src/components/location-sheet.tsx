@@ -52,7 +52,7 @@ export default function LocationSheet({
         {!problem && (
           <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
             <ShieldCheck className="size-4 text-[var(--brand)]" />
-            {lang === "km" ? "ប្រើតែពេលផ្ញើការកុម្ម៉ង់ប៉ុណ្ណោះ" : "Only used when you send an order"}
+            {t("locOnlyOrder", lang)}
           </p>
         )}
       </div>

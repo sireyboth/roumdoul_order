@@ -35,3 +35,6 @@ export function subscribeTheme(onChange: () => void) {
     mq.removeEventListener("change", onChange);
   };
 }
+
+/** Start page only: light unless the visitor already picked dark (the phone setting is ignored there). */
+export const LIGHT_FIRST_SCRIPT = `try{var t=localStorage.getItem("${THEME_KEY}");document.documentElement.dataset.theme=t==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}`;

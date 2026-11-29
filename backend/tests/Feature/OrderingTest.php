@@ -7,11 +7,14 @@ use App\Models\Company;
 use App\Models\DiningTable;
 use App\Models\MenuItem;
 use App\Models\Order;
+use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\CompanyProvisioner;
+use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class OrderingTest extends TestCase
@@ -33,7 +36,7 @@ class OrderingTest extends TestCase
 
     private function item(string $en): MenuItem
     {
-        return MenuItem::query()->where('name_en', $en)->with('optionGroups.options')->firstOrFail();
+        return MenuItem::query()->where('name->en', $en)->with('optionGroups.options')->firstOrFail();
     }
 
     /** Option ids by English name, e.g. ['Large', 'Normal sugar']. */
@@ -183,7 +186,7 @@ class OrderingTest extends TestCase
         $this->postJson($url, ['type' => 'bill'])->assertCreated();
         $this->postJson($url, ['type' => 'dance'])->assertStatus(422);
 
-        $this->assertSame(2, \App\Models\ServiceRequest::query()->count());
+        $this->assertSame(2, ServiceRequest::query()->count());
 
         $this->getJson("/api/public/tables/{$this->table->qr_token}/session")
             ->assertJsonPath('data.status', 'bill_requested')
@@ -196,8 +199,8 @@ class OrderingTest extends TestCase
         $branch->update(['day_ends_at' => '04:00:00']);
 
         // 01:30 in Phnom Penh on the 8th belongs to the 7th
-        $this->assertSame('2026-10-07', $branch->businessDate(\Carbon\Carbon::parse('2026-10-08 01:30', 'Asia/Phnom_Penh')));
-        $this->assertSame('2026-10-08', $branch->businessDate(\Carbon\Carbon::parse('2026-10-08 04:30', 'Asia/Phnom_Penh')));
+        $this->assertSame('2026-10-07', $branch->businessDate(Carbon::parse('2026-10-08 01:30', 'Asia/Phnom_Penh')));
+        $this->assertSame('2026-10-08', $branch->businessDate(Carbon::parse('2026-10-08 04:30', 'Asia/Phnom_Penh')));
     }
 
     public function test_status_moves_follow_the_rules(): void
@@ -209,7 +212,7 @@ class OrderingTest extends TestCase
         $order->moveTo(OrderStatus::Ready);
         $this->assertNotNull($order->fresh()->ready_at);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $order->moveTo(OrderStatus::Placed);
     }
 }

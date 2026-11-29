@@ -1,203 +1,267 @@
 import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  BarChart3,
-  Bell,
-  ChefHat,
-  Banknote,
-  Languages,
-  LayoutGrid,
-  LogIn,
-  MapPin,
-  Phone,
-  Printer,
-  QrCode,
-  ScanLine,
-  Send,
-  ShieldCheck,
-  Smartphone,
-  Wallet,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Phone, Plus, X } from "lucide-react";
 import logo from "@/app/images/logo-roumdoul.png";
 import Pricing from "@/components/landing/pricing";
+import { HOME_TEXT, type HomeLang } from "@/components/landing/home-text";
 import SiteFooter, { PHONES } from "@/components/site-footer";
 import { buttonClass } from "@/components/ui";
 import { API_URL } from "@/lib/backend";
 import { getPlans } from "@/lib/plans";
+import { LIGHT_FIRST_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
-  title: "តុ Roumdoul · QR ordering for cafés and restaurants",
-  description: "QR menu, kitchen screen, waiter and cashier app, receipts and daily reports. Built for cafés and restaurants in Cambodia.",
+  title: "តុ Roumdoul · ប្រព័ន្ធកុម្ម៉ង់តាម QR សម្រាប់ហាងកាហ្វេ និងភោជនីយដ្ឋាន",
+  description:
+    "ភ្ញៀវស្កេន QR ហើយកុម្ម៉ង់ខ្លួនឯង ផ្ទះបាយឃើញភ្លាម លុយមិនបាត់។ ម៉ឺនុយ QR ផ្ទះបាយ អ្នករត់តុ គិតលុយ ស្តុក និងរបាយការណ៍ ក្នុងប្រព័ន្ធតែមួយ។ QR ordering for cafés and restaurants in Cambodia.",
 };
 
-/* Phone status bar in the Roumdoul palette (see globals.css). */
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8f2ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#130f0f" },
-  ],
-};
+export const viewport: Viewport = { themeColor: "#f8f2ef" };
 
 /* Owners sign up for a free trial in the back office (Filament registration on Laravel). */
 const SIGNUP = `${API_URL}/app/register`;
 
-const FEATURES: { icon: LucideIcon; title: string; km: string; text: string }[] = [
-  { icon: QrCode, title: "QR menu on every table", km: "ម៉ឺនុយតាម QR", text: "Guests scan, see photos and prices, pick options and send the order. No app to install." },
-  { icon: ChefHat, title: "Kitchen and bar screen", km: "អេក្រង់ផ្ទះបាយ", text: "New orders appear in seconds with a chime and a timer. Tap to move them from New to Preparing to Ready." },
-  { icon: Bell, title: "Waiter app", km: "កម្មវិធីអ្នករត់តុ", text: "See who called for help, which dishes are ready to serve, mark items sold out, and take orders at the table." },
-  { icon: Wallet, title: "Cashier and bills", km: "គិតលុយ", text: "Cash in dollars or riel with change worked out for you, KHQR and card, discounts with a manager PIN." },
-  { icon: Banknote, title: "Cash drawer shifts", km: "វេនបេឡា", text: "Open and close the drawer, record cash in and out, and see the expected cash at the end of every shift." },
-  { icon: Printer, title: "Receipts and kitchen tickets", km: "បោះពុម្ពវិក្កយបត្រ", text: "80 mm receipts in Khmer and English with the riel total and your KHQR picture. Tickets print per station." },
-  { icon: BarChart3, title: "Sales reports", km: "របាយការណ៍លក់", text: "Today's sales, best sellers and payment methods on the dashboard. Export any period to a spreadsheet." },
-  { icon: Send, title: "Telegram day-end summary", km: "សង្ខេបតាម Telegram", text: "Get the day's sales on your phone when the shop closes, even when you are not there." },
-  { icon: LayoutGrid, title: "Your floor plan", km: "ប្លង់ហាង", text: "Draw your tables in 2D or 3D. The cashier sees which tables are busy and waiting to pay at a glance." },
-];
+/* Optional: a real demo table link (e.g. https://tok.roumdoul.com/t/xxxx) so visitors can order as a guest. Server-only env. */
+const DEMO_MENU_URL = process.env.DEMO_MENU_URL || null;
 
-const REASONS: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: Languages, title: "Made for Cambodia", text: "Khmer and English on every screen, dollars and riel side by side with Cambodian cash rounding, KHQR on the receipt, Telegram for owners." },
-  { icon: Smartphone, title: "No new hardware", text: "Runs in the browser on the phones, tablets and computers you already have. Guests never download an app." },
-  { icon: Zap, title: "Live, not refresh-and-hope", text: "Orders, calls and payments update on every screen within seconds, and keep checking for changes even if the live connection drops." },
-  { icon: MapPin, title: "No prank orders", text: "Optionally accept orders only from guests who are inside your shop, using the phone's location." },
-  { icon: ShieldCheck, title: "Money you can trust", text: "Prices are always checked on our server, nothing is ever deleted, and every void, refund and discount needs a reason and is recorded." },
-  { icon: Phone, title: "Local support", text: "A Cambodian team you can call or message, who help you set up your menu, tables and QR codes." },
-];
+const KM_DIGITS = ["១", "២", "៣", "៤", "៥", "៦"];
 
-export default async function Home() {
-  const plans = await getPlans();
+const call = (phone: string) => `tel:${phone.replace(/\s/g, "")}`;
+
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const lang: HomeLang = (await searchParams).lang === "en" ? "en" : "km";
+  const tx = HOME_TEXT[lang];
+  const { plans, trialDays } = await getPlans();
+  const km = lang === "km";
+  const num = (i: number) => (km ? KM_DIGITS[i] : String(i + 1));
+  /* Khmer needs taller lines for stacked letters. */
+  const display = km ? "leading-[1.45]" : "leading-[1.12] tracking-tight";
+  const heading = `text-2xl font-bold sm:text-[2rem] ${km ? "leading-[1.5]" : "leading-tight tracking-tight"}`;
 
   return (
-    <div className="palette-roumdoul flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--bg)]/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <Image src={logo} alt="" className="h-9 w-auto" sizes="40px" priority />
+    <div lang={lang} className="palette-roumdoul flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--fg)]">
+      {/* Light first on this page, whatever the phone is set to; the footer button still switches. */}
+      <script dangerouslySetInnerHTML={{ __html: LIGHT_FIRST_SCRIPT }} />
+
+      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center gap-6 px-4 sm:px-6">
+          <Link href={km ? "/" : "/?lang=en"} className="flex shrink-0 items-center gap-2">
+            <Image src={logo} alt="" className="h-8 w-auto" sizes="36px" priority />
             <span className="text-lg font-bold text-[var(--rose-strong)]">តុ Roumdoul</span>
           </Link>
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
-            {[
-              ["#pricing", "Pricing"],
-              ["#features", "Features"],
-              ["#why", "Why us"],
-            ].map(([href, label]) => (
-              <a key={href} href={href} className={buttonClass("ghost", "sm")}>
-                {label}
-              </a>
-            ))}
-            <Link href="/terms" className={buttonClass("ghost", "sm")}>
-              Terms
-            </Link>
+          <nav className="hidden items-center gap-6 text-[15px] text-[var(--muted)] lg:flex">
+            <a href="#problems" className="hover:text-[var(--fg)]">{tx.nav.problems}</a>
+            <a href="#start" className="hover:text-[var(--fg)]">{tx.nav.how}</a>
+            <a href="#pricing" className="hover:text-[var(--fg)]">{tx.nav.pricing}</a>
+            <a href="#faq" className="hover:text-[var(--fg)]">{tx.nav.faq}</a>
           </nav>
-          <Link href="/staff" className={buttonClass("neutral", "sm", "ml-auto md:ml-2")}>
-            <LogIn className="size-4" aria-hidden />
-            Staff sign in
-          </Link>
+          <div className="ml-auto flex items-center gap-4 text-[15px]">
+            <Link href={km ? "/?lang=en" : "/"} hrefLang={km ? "en" : "km"} className="font-semibold text-[var(--brand)] underline-offset-4 hover:underline">
+              {tx.otherLanguage}
+            </Link>
+            {/* Plain link: staff screens follow their own theme, so leave this page fully. */}
+            <a href="/staff" className="hidden text-[var(--muted)] hover:text-[var(--fg)] md:inline">
+              {tx.nav.staff}
+            </a>
+            <a href={SIGNUP} className={buttonClass("brand", "sm", "hidden sm:inline-flex")}>
+              {tx.trial}
+            </a>
+          </div>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* Hero */}
-        <section className="relative overflow-hidden">
-          <div className="pointer-events-none absolute -top-40 -right-40 size-[30rem] rounded-full bg-[var(--brand-soft)] blur-3xl" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-48 -left-40 size-[26rem] rounded-full bg-[var(--accent-soft)] blur-3xl" aria-hidden />
-          <div className="relative mx-auto grid w-full max-w-[1200px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:py-24">
-            <div className="anim-fade-up flex flex-col items-start gap-6">
-              <span className="rounded-full bg-[var(--rose-soft)] px-4 py-1.5 text-sm font-semibold text-[var(--rose-strong)]">
-                ប្រព័ន្ធកុម្ម៉ង់តាម QR សម្រាប់ហាងកាហ្វេ និងភោជនីយដ្ឋាន
-              </span>
-              <h1 className="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
-                Guests order from their phone. <span className="text-[var(--brand)]">Your team just serves.</span>
-              </h1>
-              <p className="max-w-xl text-lg text-[var(--muted)]">
-                One system for the QR menu, the kitchen, waiters, the cashier and your daily reports. Made for cafés and restaurants in Cambodia.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <a href={SIGNUP} className={buttonClass("brand", "lg")}>
-                  Start free trial
-                  <ArrowRight className="size-[18px]" aria-hidden />
+        {/* Hero: the promise, one action, and why trying costs nothing */}
+        <section className="mx-auto grid w-full max-w-[1160px] gap-12 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-8 lg:pt-16 lg:pb-20">
+          <div className="flex flex-col items-start gap-6">
+            <p className="text-[15px] font-semibold text-[var(--rose-strong)]">{tx.hero.kicker}</p>
+            <h1 className={`text-[2rem] font-bold sm:text-5xl ${display}`}>{tx.hero.title}</h1>
+            <p className="max-w-[52ch] text-lg leading-relaxed text-[var(--muted)]">{tx.hero.text}</p>
+            <div className="flex w-full flex-col gap-3 pt-1 sm:w-auto sm:flex-row sm:items-center">
+              <a href={SIGNUP} className={buttonClass("brand", "lg", "w-full sm:w-auto")}>
+                {tx.trialDays(trialDays)}
+                <ArrowRight className="size-[18px]" aria-hidden />
+              </a>
+              {DEMO_MENU_URL ? (
+                <a href={DEMO_MENU_URL} target="_blank" rel="noopener" className={buttonClass("neutral", "lg", "w-full sm:w-auto")}>
+                  {tx.hero.demo}
                 </a>
-                <a href="#pricing" className={buttonClass("neutral", "lg")}>
-                  See prices
+              ) : (
+                <a href={call(PHONES[0])} className={buttonClass("neutral", "lg", "w-full sm:w-auto")}>
+                  <Phone className="size-[18px] text-[var(--brand)]" aria-hidden />
+                  {PHONES[0]}
                 </a>
-              </div>
-              <p className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                <ScanLine className="size-4 text-[var(--accent)]" aria-hidden />
-                Here to eat? Scan the QR code on your table to see the menu. · ស្កេន QR នៅលើតុ ដើម្បីកុម្ម៉ង់។
-              </p>
+              )}
             </div>
-            <HeroPreview />
-          </div>
-        </section>
-
-        {/* Pricing */}
-        <section id="pricing" className="scroll-mt-20 px-4 py-16 sm:px-6 lg:py-24">
-          <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
-            <SectionTitle km="តម្លៃ" title="Simple, fair prices" text="Every plan includes the QR menu and all staff screens. Pay monthly, or only for the orders you get." />
-            <Pricing plans={plans} phone={PHONES[0]} signupUrl={SIGNUP} />
-          </div>
-        </section>
-
-        {/* Features */}
-        <section id="features" className="scroll-mt-20 border-y border-[var(--line)] bg-[var(--surface)] px-4 py-16 sm:px-6 lg:py-24">
-          <div className="mx-auto flex max-w-[1200px] flex-col gap-12">
-            <SectionTitle km="អ្វីដែលយើងធ្វើបាន" title="Everything your shop needs, in one place" text="From the moment a guest sits down to the end-of-day report." />
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title, km, text }) => (
-                <article key={title} className="flex flex-col gap-3 rounded-3xl border border-[var(--line)] bg-[var(--bg)] p-6">
-                  <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
-                    <Icon className="size-6" strokeWidth={2} aria-hidden />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-bold">{title}</h3>
-                    <p className="text-sm text-[var(--rose-strong)]">{km}</p>
-                  </div>
-                  <p className="text-[var(--muted)]">{text}</p>
-                </article>
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+              {tx.hero.promises.map((text) => (
+                <li key={text} className="flex items-center gap-1.5">
+                  <Check className="size-4 text-[var(--brand)]" strokeWidth={2.8} aria-hidden />
+                  {text}
+                </li>
               ))}
+            </ul>
+            <p className="border-l-2 border-[var(--accent)] pl-3 text-sm text-[var(--muted)]">{tx.hero.guest}</p>
+          </div>
+          <HeroPicture lang={lang} />
+        </section>
+
+        {/* What it fits: local facts, not fake logos */}
+        <div className="border-y border-[var(--line)] bg-[var(--surface)]">
+          <ul className="mx-auto flex w-full max-w-[1160px] flex-wrap justify-center gap-x-8 gap-y-2 px-4 py-4 text-sm font-semibold text-[var(--muted)] sm:px-6 md:justify-between">
+            {tx.strip.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Pain, then the fix */}
+        <section id="problems" className="scroll-mt-16">
+          <div className="mx-auto w-full max-w-[1160px] px-4 py-16 sm:px-6 lg:py-24">
+            <h2 className={`max-w-3xl ${heading}`}>{tx.problems.title}</h2>
+            <p className="mt-3 max-w-2xl text-lg text-[var(--muted)]">{tx.problems.text}</p>
+            <div className="mt-10 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+              <div className="hidden grid-cols-2 border-b border-[var(--line)] text-sm font-bold md:grid">
+                <span className="px-6 py-3 text-[var(--muted)]">{tx.problems.before}</span>
+                <span className="border-l border-[var(--line)] bg-[var(--brand-soft)] px-6 py-3 text-[var(--brand-strong)]">{tx.problems.after}</span>
+              </div>
+              <ul className="divide-y divide-[var(--line)]">
+                {tx.problems.items.map(([before, after]) => (
+                  <li key={before} className="grid md:grid-cols-2">
+                    <p className="flex gap-3 px-6 pt-5 pb-2 text-[var(--muted)] md:py-5">
+                      <X className="mt-1 size-4 shrink-0 text-[var(--danger)]" strokeWidth={2.6} aria-hidden />
+                      {before}
+                    </p>
+                    <p className="flex gap-3 px-6 pt-1 pb-5 font-medium md:border-l md:border-[var(--line)] md:bg-[var(--brand-soft)]/40 md:py-5">
+                      <Check className="mt-1 size-4 shrink-0 text-[var(--brand)]" strokeWidth={2.8} aria-hidden />
+                      {after}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
 
-        {/* Why us */}
-        <section id="why" className="scroll-mt-20 px-4 py-16 sm:px-6 lg:py-24">
-          <div className="mx-auto flex max-w-[1200px] flex-col gap-12">
-            <SectionTitle km="ហេតុអ្វីជ្រើសរើសយើង" title="Why shops choose Roumdoul" text="Most ordering systems are built for other countries and then translated. Ours is built here, for the way Cambodian shops work." />
-            <div className="grid gap-x-10 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
-              {REASONS.map(({ icon: Icon, title, text }) => (
-                <div key={title} className="flex gap-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--fg)]">
-                    <Icon className="size-5" strokeWidth={2.2} aria-hidden />
-                  </span>
-                  <div className="flex flex-col gap-1">
-                    <h3 className="font-bold">{title}</h3>
-                    <p className="text-[var(--muted)]">{text}</p>
-                  </div>
+        {/* Selling more: the reason an owner pays */}
+        <section className="border-t border-[var(--line)] bg-[var(--rose-soft)]">
+          <div className="mx-auto w-full max-w-[1160px] px-4 py-16 sm:px-6 lg:py-24">
+            <h2 className={`max-w-3xl ${heading}`}>{tx.grow.title}</h2>
+            <p className="mt-3 max-w-2xl text-lg text-[var(--muted)]">{tx.grow.text}</p>
+            <div className="mt-10 grid gap-x-10 gap-y-10 md:grid-cols-3">
+              {tx.grow.items.map(([title, text], i) => (
+                <div key={title} className="flex flex-col gap-3 border-t-2 border-[var(--rose-strong)] pt-5">
+                  <span className="text-sm font-bold text-[var(--rose-strong)]">{num(i)}</span>
+                  <h3 className={`text-xl font-bold ${km ? "leading-[1.5]" : ""}`}>{title}</h3>
+                  <p className="leading-relaxed">{text}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Call to action */}
-        <section className="px-4 pb-20 sm:px-6">
-          <div className="relative mx-auto flex max-w-[1200px] flex-col items-center gap-5 overflow-hidden rounded-[2rem] bg-[var(--brand)] px-6 py-14 text-center text-white dark:text-[#1a0f0f]">
-            <div className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-white/10" aria-hidden />
-            <h2 className="relative text-3xl font-bold sm:text-4xl">Ready to try it in your shop?</h2>
-            <p className="relative max-w-xl opacity-90">Start a free trial on your own, or call us and we&apos;ll set up your menu and table QR codes with you.</p>
-            <div className="relative flex flex-wrap justify-center gap-3">
-              <a href={SIGNUP} className={buttonClass("dark", "lg")}>
-                Start free trial
+        {/* Getting started: it's quick */}
+        <section id="start" className="scroll-mt-16 border-t border-[var(--line)]">
+          <div className="mx-auto grid w-full max-w-[1160px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:py-24">
+            <div>
+              <h2 className={heading}>{tx.start.title}</h2>
+              <p className="mt-3 text-lg text-[var(--muted)]">{tx.start.text}</p>
+              <a href={SIGNUP} className={buttonClass("brand", "lg", "mt-7")}>
+                {tx.trialDays(trialDays)}
                 <ArrowRight className="size-[18px]" aria-hidden />
               </a>
-              {PHONES.map((phone) => (
-                <a key={phone} href={`tel:${phone.replace(/\s/g, "")}`} className={buttonClass("accent", "lg")}>
-                  <Phone className="size-[18px]" aria-hidden />
-                  {phone}
-                </a>
+            </div>
+            <ol className="flex flex-col">
+              {tx.start.steps.map(([title, text], i) => (
+                <li key={title} className="grid grid-cols-[3.5rem_1fr] gap-4 border-b border-[var(--line)] py-6 first:pt-0">
+                  <span className="grid size-12 place-items-center rounded-full bg-[var(--fg)] text-xl font-bold text-[var(--bg)]">{num(i)}</span>
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-lg font-bold">{title}</h3>
+                    <p className="leading-relaxed text-[var(--muted)]">{text}</p>
+                  </div>
+                </li>
               ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Everything in the box */}
+        <section className="border-t border-[var(--line)] bg-[var(--surface)]">
+          <div className="mx-auto grid w-full max-w-[1160px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_2fr] lg:py-24">
+            <div>
+              <h2 className={heading}>{tx.features.title}</h2>
+              <p className="mt-3 text-[var(--muted)]">{tx.features.text}</p>
+            </div>
+            <dl className="grid gap-x-10 sm:grid-cols-2">
+              {tx.features.items.map(([title, text]) => (
+                <div key={title} className="flex flex-col gap-1 border-t border-[var(--line)] py-5">
+                  <dt className="font-bold">{title}</dt>
+                  <dd className="leading-relaxed text-[var(--muted)]">{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Pricing */}
+        <section id="pricing" className="scroll-mt-16 border-t border-[var(--line)]">
+          <div className="mx-auto w-full max-w-[1160px] px-4 py-16 sm:px-6 lg:py-24">
+            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+              <div>
+                <h2 className={heading}>{tx.pricing.title}</h2>
+                <p className="mt-3 max-w-2xl text-lg text-[var(--muted)]">{tx.pricing.text}</p>
+              </div>
+              <p className="flex items-center gap-2 font-semibold text-[var(--brand-strong)]">
+                <Check className="size-5" strokeWidth={2.8} aria-hidden />
+                {tx.trialDays(trialDays)} · {tx.hero.promises[0]}
+              </p>
+            </div>
+            <div className="mt-10">
+              <Pricing plans={plans} phone={PHONES[0]} signupUrl={SIGNUP} lang={lang} />
+            </div>
+          </div>
+        </section>
+
+        {/* Objections, answered */}
+        <section id="faq" className="scroll-mt-16 border-t border-[var(--line)] bg-[var(--surface)]">
+          <div className="mx-auto grid w-full max-w-[1160px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_2fr] lg:py-24">
+            <h2 className={heading}>{tx.faq.title}</h2>
+            <div className="border-b border-[var(--line)]">
+              {tx.faq.items.map(([q, a]) => (
+                <details key={q} className="group border-t border-[var(--line)]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                    {q}
+                    <ChevronDown className="size-5 shrink-0 text-[var(--muted)] transition group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <p className="-mt-1 max-w-[60ch] pb-5 leading-relaxed text-[var(--muted)]">{a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Last push */}
+        <section className="bg-[var(--fg)] text-[var(--bg)]">
+          <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:py-20">
+            <div className="max-w-2xl">
+              <h2 className={heading}>{tx.close.title}</h2>
+              <p className="mt-3 text-lg opacity-75">{tx.close.text}</p>
+            </div>
+            <div className="flex flex-col gap-4 lg:items-end">
+              <a href={SIGNUP} className={buttonClass("accent", "lg", "self-start lg:self-end")}>
+                {tx.trialDays(trialDays)}
+                <ArrowRight className="size-[18px]" aria-hidden />
+              </a>
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]">
+                <span className="opacity-70">{tx.close.call}</span>
+                {PHONES.map((phone) => (
+                  <a key={phone} href={call(phone)} className="inline-flex items-center gap-1.5 font-semibold underline-offset-4 hover:underline">
+                    <Phone className="size-4" aria-hidden />
+                    {phone}
+                  </a>
+                ))}
+              </p>
             </div>
           </div>
         </section>
@@ -208,58 +272,110 @@ export default async function Home() {
   );
 }
 
-function SectionTitle({ km, title, text }: { km: string; title: string; text: string }) {
+/* The guest's phone menu and the printed receipt, drawn. Not real data. */
+function HeroPicture({ lang }: { lang: HomeLang }) {
+  const km = lang === "km";
+  const items: [string, string, string][] = [
+    [km ? "កាហ្វេទឹកដោះគោទឹកកក" : "Iced latte", "$2.50", "var(--accent-soft)"],
+    [km ? "បាយឆាសាច់ជ្រូក" : "Pork fried rice", "$3.75", "var(--rose-soft)"],
+    [km ? "តែក្រូចឆ្មា" : "Lemon tea", "$1.50", "var(--brand-soft)"],
+  ];
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center gap-3 text-center">
-      <span className="text-sm font-semibold text-[var(--rose-strong)]">{km}</span>
-      <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
-      <p className="text-lg text-[var(--muted)]">{text}</p>
+    <div className="relative mx-auto flex w-full max-w-[30rem] items-start justify-center pb-6" aria-hidden>
+      {/* Phone */}
+      <div className="relative z-10 w-[15.5rem] shrink-0 rounded-[2.2rem] border-[7px] border-[var(--fg)] bg-[var(--bg)] shadow-[0_20px_40px_-20px_rgb(0_0_0/0.35)]">
+        <div className="overflow-hidden rounded-[1.7rem]">
+          <div className="bg-[var(--brand)] px-4 pt-6 pb-4 text-[var(--surface)]">
+            <p className="text-[11px] opacity-80">{km ? "តុ T3" : "Table T3"}</p>
+            <p className="text-base font-bold">Demo Café</p>
+          </div>
+          <div className="flex gap-1.5 px-3 pt-3 text-[11px] font-semibold">
+            <span className="rounded-full bg-[var(--fg)] px-2.5 py-1 text-[var(--bg)]">{km ? "កាហ្វេ" : "Coffee"}</span>
+            <span className="rounded-full bg-[var(--chip)] px-2.5 py-1">{km ? "តែ" : "Tea"}</span>
+            <span className="rounded-full bg-[var(--chip)] px-2.5 py-1">{km ? "ម្ហូប" : "Food"}</span>
+          </div>
+          <ul className="flex flex-col gap-2 p-3">
+            {items.map(([name, cost, tint]) => (
+              <li key={name} className="flex items-center gap-2.5 rounded-xl bg-[var(--surface)] p-2">
+                <span className="size-10 shrink-0 rounded-lg" style={{ background: tint }} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[12px] font-semibold">{name}</span>
+                  <span className="text-[12px] text-[var(--muted)]">{cost}</span>
+                </span>
+                <span className="grid size-6 place-items-center rounded-full bg-[var(--brand)] text-[var(--surface)]">
+                  <Plus className="size-3.5" strokeWidth={3} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mx-3 mb-4 flex items-center justify-between rounded-xl bg-[var(--brand)] px-3 py-2.5 text-[12px] font-bold text-[var(--surface)]">
+            <span>{km ? "ផ្ញើការកុម្ម៉ង់ · 3" : "Send order · 3"}</span>
+            <span>$7.75</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Receipt, tucked behind on the right */}
+      <div className="mt-16 -ml-10 hidden w-[13.5rem] shrink-0 drop-shadow-[0_8px_18px_rgb(0_0_0/0.12)] sm:block">
+        <div className="receipt-paper bg-[var(--surface)] px-4 pt-4 pb-6 pl-12 text-[11px]">
+          <p className="text-center text-[13px] font-bold">Demo Café</p>
+          <div className="my-2 flex justify-between border-y border-dashed border-[var(--line)] py-1.5">
+            <span>T3</span>
+            <span className="tabular-nums">12:41</span>
+          </div>
+          <ul className="flex flex-col gap-1">
+            {items.map(([name, cost]) => (
+              <li key={name} className="flex justify-between gap-2">
+                <span className="truncate">{name}</span>
+                <span className="tabular-nums">{cost}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 border-t border-dashed border-[var(--line)] pt-2">
+            <p className="flex justify-between text-[13px] font-bold">
+              <span>{km ? "សរុប" : "Total"}</span>
+              <span className="tabular-nums">$7.75</span>
+            </p>
+            <p className="flex justify-between text-[var(--muted)]">
+              <span>{km ? "រៀល" : "Riel"}</span>
+              <span className="tabular-nums">31,000៛</span>
+            </p>
+          </div>
+          <div className="mt-3 flex flex-col items-center gap-0.5">
+            <FakeQr />
+            <span className="text-[10px] font-semibold">KHQR</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-/* A drawn preview of an order going from a guest's phone to the kitchen. Not real data. */
-function HeroPreview() {
+/* A QR-looking square (not scannable): three corner finders and a fixed pattern. */
+function FakeQr() {
+  const n = 21;
+  const cells: [number, number][] = [];
+  const finder = (x: number, y: number) => (x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (!finder(x, y) && (x * 7 + y * 13 + x * y * 3) % 5 < 2) cells.push([x, y]);
+    }
+  }
+  const corner = (x: number, y: number) => (
+    <g key={`${x}-${y}`}>
+      <rect x={x} y={y} width={7} height={7} fill="currentColor" />
+      <rect x={x + 1} y={y + 1} width={5} height={5} fill="var(--surface)" />
+      <rect x={x + 2} y={y + 2} width={3} height={3} fill="currentColor" />
+    </g>
+  );
   return (
-    <div className="anim-fade-up relative mx-auto w-full max-w-sm" style={{ "--i": 3 } as React.CSSProperties} aria-hidden>
-      <div className="rounded-[2.2rem] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-float">
-        <div className="flex items-center justify-between">
-          <span className="font-bold">Table T3</span>
-          <span className="rounded-full bg-[var(--brand-soft)] px-3 py-1 text-xs font-semibold text-[var(--brand)]">Order sent</span>
-        </div>
-        <ul className="mt-4 flex flex-col gap-3">
-          {[
-            ["Iced latte", "Less sugar · Large", "$3.50"],
-            ["Fried rice with pork", "No chili", "$4.00"],
-            ["Passion fruit soda", "", "$2.50"],
-          ].map(([name, note, cost]) => (
-            <li key={name} className="flex items-center gap-3 rounded-2xl bg-[var(--bg)] p-3">
-              <span className="size-11 shrink-0 rounded-xl bg-[var(--accent-soft)]" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-semibold">{name}</span>
-                {note && <span className="truncate text-xs text-[var(--muted)]">{note}</span>}
-              </span>
-              <span className="font-semibold">{cost}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-4 flex items-baseline justify-between border-t border-[var(--line)] pt-4">
-          <span className="text-[var(--muted)]">Total</span>
-          <span className="text-right">
-            <span className="block text-2xl font-bold">$10.00</span>
-            <span className="text-xs text-[var(--muted)]">41,000៛</span>
-          </span>
-        </div>
-      </div>
-      <div className="anim-float absolute -bottom-8 -left-2 flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 pr-5 shadow-card sm:-left-12">
-        <span className="grid size-10 place-items-center rounded-xl bg-[var(--brand)] text-white dark:text-[#1a0f0f]">
-          <ChefHat className="size-5" />
-        </span>
-        <span className="flex flex-col">
-          <span className="text-sm font-bold">Kitchen · New order</span>
-          <span className="text-xs text-[var(--muted)]">T3 · 3 items · just now</span>
-        </span>
-      </div>
-    </div>
+    <svg viewBox={`0 0 ${n} ${n}`} className="size-16 text-[var(--fg)]" shapeRendering="crispEdges">
+      {cells.map(([x, y]) => (
+        <rect key={`${x}.${y}`} x={x} y={y} width={1} height={1} fill="currentColor" />
+      ))}
+      {corner(0, 0)}
+      {corner(n - 7, 0)}
+      {corner(0, n - 7)}
+    </svg>
   );
 }

@@ -405,10 +405,11 @@ function BillHistorySheet({ billId, printing, onClose }: { billId: number; print
                   {o.items.map((i, k) => (
                     <li key={k} className={`flex justify-between gap-3 ${o.counts ? "" : "line-through"}`}>
                       <span className="min-w-0">
-                        {i.quantity}× {i.name.en}
+                        {i.kind === "part" ? <span className="pl-4 text-[var(--muted)]">↳ </span> : `${i.quantity}× `}
+                        {i.name.en}
                         {i.options.length > 0 && <span className="text-[var(--muted)]"> · {i.options.map((x) => x.en).join(", ")}</span>}
                       </span>
-                      <span className="shrink-0 tabular-nums">{money(i.line_total)}</span>
+                      <span className="shrink-0 tabular-nums">{i.kind === "part" ? "" : money(i.line_total)}</span>
                     </li>
                   ))}
                 </ul>
@@ -496,7 +497,8 @@ function OrderSheet({ order, money, onClose }: { order: HistoryOrder; money: (mi
           <li key={k} className="flex justify-between gap-3 py-2">
             <span className="min-w-0">
               <span className="font-semibold">
-                {i.quantity}× {i.name.en}
+                {i.kind === "part" ? <span className="pl-4 font-normal text-[var(--muted)]">↳ </span> : `${i.quantity}× `}
+                {i.name.en}
               </span>
               {i.name.km && <span className="text-[var(--muted)]"> · {i.name.km}</span>}
               {i.options.length > 0 && <span className="block text-[var(--muted)]">{i.options.map((x) => x.en).join(", ")}</span>}
@@ -507,7 +509,7 @@ function OrderSheet({ order, money, onClose }: { order: HistoryOrder; money: (mi
                 </span>
               )}
             </span>
-            <span className="shrink-0 tabular-nums">{money(i.line_total)}</span>
+            <span className="shrink-0 tabular-nums">{i.kind === "part" ? "" : money(i.line_total)}</span>
           </li>
         ))}
       </ul>

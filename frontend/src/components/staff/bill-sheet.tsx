@@ -175,7 +175,14 @@ export default function BillSheet({
                     )}
                   </p>
                   <ul className="mt-2 flex flex-col gap-1 text-sm">
-                    {order.items.map((item, j) => (
+                    {order.items.map((item, j) =>
+                      item.kind === "part" ? (
+                        // A part of the set above: its price is in the set.
+                        <li key={j} className={`pl-6 text-[var(--muted)] ${order.counts ? "" : "line-through"}`}>
+                          ↳ {item.name.en}
+                          {item.options.length > 0 && <span> · {item.options.map((o) => o.en).join(", ")}</span>}
+                        </li>
+                      ) : (
                       <li key={j} className={`flex justify-between gap-3 ${order.counts ? "" : "line-through"}`}>
                         <span className="min-w-0">
                           <span className="font-semibold tabular-nums">{item.quantity}×</span> {item.name.en}
@@ -189,7 +196,8 @@ export default function BillSheet({
                         </span>
                         <span className="shrink-0 tabular-nums">{money(item.line_total ?? 0)}</span>
                       </li>
-                    ))}
+                      ),
+                    )}
                   </ul>
                 </div>
               ))}

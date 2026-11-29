@@ -17,7 +17,9 @@ use App\Models\OptionGroup;
 use App\Models\User;
 use App\Services\MenuBuilder;
 use App\Services\Ordering\OrderPlacer;
+use App\Support\MenuAccess;
 use Database\Seeders\DatabaseSeeder;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -71,7 +73,7 @@ class BranchMenuTest extends TestCase
     }
 
     /** A row button of the Menu items list, for one record, as the signed-in person sees it. */
-    private function rowAction(string $name, MenuItem $record): \Filament\Actions\Action
+    private function rowAction(string $name, MenuItem $record): Action
     {
         return Livewire::test(ListMenuItems::class)->instance()->getTable()->getAction($name)->record($record);
     }
@@ -126,12 +128,12 @@ class BranchMenuTest extends TestCase
 
         Livewire::test(ListMenuItems::class)
             ->callAction('create', [
-                'name_km' => 'កាហ្វេដូង', 'name_en' => 'Coconut coffee',
+                'name.km' => 'កាហ្វេដូង', 'name.en' => 'Coconut coffee',
                 'category_id' => $category->id, 'price' => '2.50', 'station' => 'bar',
             ])
             ->assertHasNoActionErrors();
 
-        $item = MenuItem::query()->where('name_en', 'Coconut coffee')->firstOrFail();
+        $item = MenuItem::query()->where('name->en', 'Coconut coffee')->firstOrFail();
         $this->assertSame($this->tk->id, $item->branch_id);
         $this->assertContains('Coconut coffee', $this->menuNames($this->tk));
         $this->assertNotContains('Coconut coffee', $this->menuNames($this->bkk));
@@ -142,10 +144,10 @@ class BranchMenuTest extends TestCase
         $this->signIn($this->tkManager);
 
         // The form refuses an empty or foreign branch; the save path forces their own anyway.
-        $this->assertSame($this->tk->id, \App\Support\MenuAccess::ownerBranchFor(null));
-        $this->assertSame($this->tk->id, \App\Support\MenuAccess::ownerBranchFor($this->bkk->id));
+        $this->assertSame($this->tk->id, MenuAccess::ownerBranchFor(null));
+        $this->assertSame($this->tk->id, MenuAccess::ownerBranchFor($this->bkk->id));
         Livewire::test(ListMenuItems::class)
-            ->callAction('create', ['branch_id' => null, 'name_km' => 'ក', 'name_en' => 'Sneaky', 'category_id' => Category::query()->whereNull('branch_id')->value('id'), 'price' => '1', 'station' => 'bar'])
+            ->callAction('create', ['branch_id' => null, 'name.km' => 'ក', 'name.en' => 'Sneaky', 'category_id' => Category::query()->whereNull('branch_id')->value('id'), 'price' => '1', 'station' => 'bar'])
             ->assertHasActionErrors(['branch_id' => 'required']);
     }
 
@@ -154,7 +156,7 @@ class BranchMenuTest extends TestCase
         $tkItem = $this->tkItem();
         $bkkCategory = Category::query()->create(['company_id' => $this->company->id, 'branch_id' => $this->bkk->id, 'name_km' => 'ក', 'name_en' => 'BKK only']);
         $bkkItem = MenuItem::query()->create(['company_id' => $this->company->id, 'branch_id' => $this->bkk->id, 'category_id' => $bkkCategory->id, 'name_km' => 'ក', 'name_en' => 'BKK secret', 'price' => 100, 'station' => 'bar']);
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
 
         $this->signIn($this->tkManager);
 
@@ -179,12 +181,12 @@ class BranchMenuTest extends TestCase
 
         Livewire::test(ListMenuItems::class)
             ->callAction('create', [
-                'name_km' => 'តែ', 'name_en' => 'Lychee tea', 'category_id' => $category->id,
+                'name.km' => 'តែ', 'name.en' => 'Lychee tea', 'category_id' => $category->id,
                 'price' => '2', 'station' => 'bar', 'sold_at' => [$this->bkk->id],
             ])
             ->assertHasNoActionErrors();
 
-        $item = MenuItem::query()->where('name_en', 'Lychee tea')->firstOrFail();
+        $item = MenuItem::query()->where('name->en', 'Lychee tea')->firstOrFail();
         $this->assertNull($item->branch_id);
         $this->assertContains('Lychee tea', $this->menuNames($this->bkk));
         $this->assertNotContains('Lychee tea', $this->menuNames($this->tk));

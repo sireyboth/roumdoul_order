@@ -8,6 +8,7 @@ const ALLOWED: Record<string, string[]> = {
   session: ["GET"],
   orders: ["POST"],
   requests: ["POST"],
+  feedback: ["POST"],
 };
 
 async function handle(req: Request, ctx: RouteContext<"/api/t/[token]/[...path]">) {

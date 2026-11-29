@@ -45,7 +45,7 @@ Your own panel to run the business: plans and every restaurant on the platform.
    - During the free trial, or a pay-per-order plan: switches at once, nothing to pay automatically.
    - Limits never delete anything: if they are over a lower limit, they just can't add more.
 8. **Plan invoices**: everything to collect (the menu shows how many). Renewal invoices are made by themselves 3 days before the period ends. When the owner taps "I have paid", you get their screenshot on Telegram and here. Check your ABA account, then **Confirm payment** (method and reference): the upgrade or renewal applies at once. **Void** with a reason if it is wrong. Nothing is ever deleted.
-9. **Terms and conditions**: the public page `/terms` (link in the start page menu and every footer). Owners agree at sign-up and again before every plan change; each agreement is saved (who, when, which version, what they bought) and the Restaurants list shows the latest in **Terms**. To change the terms, edit `frontend/src/lib/terms.ts` and set the same new date in `TERMS_VERSION` (backend `.env`); owners are asked again at their next plan change. The text is a plain-language draft: have it checked by someone who knows Cambodian law.
+9. **Terms and conditions**: the public page `/terms` (link in every footer). Owners agree at sign-up and again before every plan change; each agreement is saved (who, when, which version, what they bought) and the Restaurants list shows the latest in **Terms**. To change the terms, edit `frontend/src/lib/terms.ts` and set the same new date in `TERMS_VERSION` (backend `.env`); owners are asked again at their next plan change. The text is a plain-language draft: have it checked by someone who knows Cambodian law.
 10. **Late payments**: 3 days after the due date an unpaid renewal turns that restaurant's back office **read-only**: they can't change anything except paying on Your plan. Orders, staff screens and QR codes keep working, so their guests are never affected. Confirming the payment unlocks it. To stop the shop completely, set it to Suspended.
 11. **Telegram group**: new restaurants, upgrade requests, downgrades, invoices to collect, payments sent, payments confirmed, voids and late payments, each with the restaurant's phone and Telegram so you can contact them. Set the group in `backend/.env`: `TELEGRAM_BOT_TOKEN` and `PLATFORM_TELEGRAM_CHAT_ID` (the bot must be in the group). The scheduler (`php artisan schedule:work`, opened by start.bat) must run for renewals and late checks.
 12. **Block a person**: Users → Block (abuse, lost phone, unpaid). They are signed out everywhere and can't sign in until you Unblock them.
@@ -56,11 +56,12 @@ Your own panel to run the business: plans and every restaurant on the platform.
 
 About 30 minutes for a small café. The dashboard (**Today**) shows a checklist **Get ready to take QR orders**: six steps in order (Restaurant details, Branch, Menu, Tables & QR codes, Staff logins, First order). Each step opens the right screen, the next one is highlighted, and the list disappears once everything is done.
 
-**Finding your way**: the menu on the left follows the day: **Today** (dashboard), **Sales** (Orders, Daily sales, Cash shifts), **Menu**, **Stock**, **Setup** (Restaurant settings, Branches, Tables & QR codes, Staff), **Account** (Your plan). Press **Ctrl+K** (Cmd+K on a Mac) to search. Long forms are split into tabs (e.g. a branch: Details, Printing, Screens, Location); if something is wrong when you save, the tab with the problem opens and the field is marked in red. Every save shows a short message at the top of the screen. Leaving a form with unsaved changes asks first.
+**Finding your way**: the menu on the left follows the day: **Today** (dashboard), **Sales** (Orders, Daily sales, Cash shifts, Guest feedback, Compare branches), **Menu**, **Stock**, **Setup** (Restaurant settings, Branches, Tables & QR codes, Staff), **Account** (Your plan). Press **Ctrl+K** (Cmd+K on a Mac) to search. Long forms are split into tabs (e.g. a branch: Details, Printing, Screens, Location); if something is wrong when you save, the tab with the problem opens and the field is marked in red. Every save shows a short message at the top of the screen. Leaving a form with unsaved changes asks first.
 
 1. **Register**: Sign up, then “Register your restaurant”: name, **logo** (required), short description, cover photo, **phone** (required), Telegram, first branch name, currency ($ or ៛), and tick **I agree to the Terms and conditions** (link opens the terms). The Roumdoul team gets your contacts and calls to help you set up.
-2. **Restaurant settings**: Setup → Restaurant settings (also in the restaurant menu, top left). Four tabs:
-   - **Profile**: name, phone, Telegram, email, short description shown on the customer menu
+2. **Restaurant settings**: Setup → Restaurant settings (also in the restaurant menu, top left). Five tabs:
+   - **Profile**: name, phone, Telegram, email, short description shown on the customer menu, **Google review link** (happy guests are asked to review you on Google)
+   - **Menu languages**: your **main language** (every menu name needs it) and the other languages you also write the menu in (ខ្មែរ, English, 中文). Guests pick one of these on the menu; a name you leave empty shows in the main language.
    - **Pictures**: logo, cover photo, and the **KHQR code picture** from your bank (printed on bills so customers can scan and pay)
    - **Money & tax**: currency, exchange rate (៛ per $1), VAT %, service charge %, whether prices already include VAT
    - **Alerts**: Telegram chat ID, and when stock counts as Medium / Low before its use-by date
@@ -74,7 +75,8 @@ About 30 minutes for a small café. The dashboard (**Today**) shows a checklist 
 6. **Menu**: In this order:
    - Menu → Categories (Coffee, Tea, Food…)
    - Menu → Option groups (Size, Sugar level, Ice, Extras, Spice level) with extra prices
-   - Menu → Menu items, in four tabs: **Item** (Khmer and English name, category, price, description, photo), **Settings** (which screen the ticket goes to, shown on menu, branches that sell it, Chinese name, code), **Options & suggestions** (option groups and **Goes well with**, up to 3 suggestions), **Recipe** (what it uses from stock)
+   - **Set menus** (Pro and Chain): Menu → Menu items → New → **This is: A set menu**, give it a name and the set price, then the **Set** tab: add steps (e.g. *Pick a drink*, *Pick a bite*) and in each the items the guest can pick, with an extra price where one costs more (a smoothie instead of a coffee). Each picked item keeps its own choices (size, sugar), its own Kitchen / Bar screen and its own recipe. Put sets in their own category (e.g. *Sets*).
+   - Menu → Menu items, in four tabs: **Item** (one name box per menu language, category, price, description per language, photo), **Settings** (which screen the ticket goes to, shown on menu, branches that sell it, code), **Options & suggestions** (option groups and **Goes well with**, up to 3 suggestions), **Recipe** (what it uses from stock)
    - **More than one branch?** Each category, option group and menu item has **Belongs to**. *Whole company* (owner only): every branch can sell it, only the owner changes it, and **Sold at** ticks the branches that sell it. *A branch*: only that branch has it and its manager can change it. Managers create items for their own branch only; they see company items but can only look at them (View). You choose it when you create the row; after that, Edit and View show it as a label and it cannot be changed. The list shows a **Belongs to** badge and filter. When a branch's own item sells well, the owner taps **⋯ → Make it a company item**, picks a company category and the branches. Recipe import (Menu items → Recipes) is owner only.
 7. **What each branch sells**: Branches → Areas & menu → Menu in this branch: switch items off, set a branch-only price, or mark sold out. A branch manager can do this for company items at their branch too.
 8. **Staff**: Setup → Staff → Add staff: name, email, password, role (owner, manager, cashier, kitchen, waiter), **manager PIN** for managers, and which **branches** they work at. A **manager** signs in to the same back office but sees only their branches (orders, reports, tables, staff, their branch's menu). Restaurant settings, Your plan and adding branches stay with the owner.
@@ -85,15 +87,17 @@ About 30 minutes for a small café. The dashboard (**Today**) shows a checklist 
 
 *scans the QR on the table*
 
-No app and no login. Works on any phone browser, in Khmer or English.
+No app and no login. Works on any phone browser, in Khmer, English or Chinese (the languages the restaurant chose).
 
-1. **Scan the QR**: The menu opens with the restaurant's cover photo, logo and the table name. Tap ខ្មែរ / EN to switch language.
+1. **Scan the QR**: The menu opens with the restaurant's cover photo, logo and the table name. Tap the language button at the top to switch: with two languages it switches at once, with three it opens a short list (ខ្មែរ / English / 中文). The phone remembers the choice.
 2. **Choose**: Browse categories or search. Tap an item, pick options (size, sugar…), add a note like “no onion”, set the quantity, Add to order.
-3. **Goes well with**: After adding, a small pop-up may suggest a pastry or side. Tap Add or No thanks.
-4. **Send the order**: Open the cart, check the total in $ and ៛, add a note for the whole order, Send order. If the shop checks location, the phone asks once to confirm the guest is inside.
-5. **Follow it**: “My orders” shows Received → Preparing → Served. More rounds can be ordered any time; they join the same table visit.
-6. **Call waiter / request bill**: Buttons at the top. The waiter screen shows the call until it is handled.
-7. **Pay**: Pay the cashier (cash, KHQR from the printed bill, or card). The phone then shows “Paid, thank you!”.
+3. **Set menus**: an item with a **Set** badge. Tap it, pick one item for each step (with its size, sugar…) and see how much the set saves.
+4. **Goes well with**: After adding, a small pop-up may suggest a pastry or side. Tap Add or No thanks.
+5. **Send the order**: Open the cart, check the total in $ and ៛, add a note for the whole order, Send order. If the shop checks location, the phone asks once to confirm the guest is inside.
+6. **Follow it**: “My orders” shows Received → Preparing → Served. More rounds can be ordered any time; they join the same table visit.
+7. **Call waiter / request bill**: Buttons at the top. The waiter screen shows the call until it is handled.
+8. **Pay**: Pay the cashier (cash, KHQR from the printed bill, or card). The phone then shows “Paid, thank you!”.
+9. **Rate the visit**: On the phone that ordered, the thank-you screen asks for 1–5 stars and an optional comment. 4–5 stars: a **Review us on Google** button (if the restaurant set its link). 1–3 stars: the comment goes only to the restaurant. Only phones that were at the table can rate, once per bill, within 6 hours.
 
 ## Kitchen and bar
 
@@ -202,13 +206,15 @@ What to check and where.
 2. **Dashboard**: Sales today, last 7 days, payment methods, best sellers, and what is still missing in setup.
 3. **Sales → Orders**: Every order with status and times. Cancel with a reason if needed (an order being prepared also asks whether it was already made).
 4. **Sales → Daily sales**: One row per branch per business day. **Export** orders, payments or items sold as a CSV file that opens in Excel (Khmer included).
-5. **Sales → Cash shifts**: Who opened and closed the drawer, expected vs counted cash, differences, cash in / out. **View** shows the four numbers on top (expected, counted, difference in red when short, takings), then the drawer as a statement (opening + cash received − change ± cash in/out − refunds = expected, dollars and riel side by side), takings by method, and every cash in / out with its reason (searchable when there are many).
-6. **Menu changes**: Edit prices, photos and availability any time; customers see changes on their next scan.
-7. **Your plan** (owners only; Account → Your plan): your plan, price and **Paid until**. A yellow bar at the top of every page shows when a payment is due, red when it is late.
+5. **Sales → Guest feedback**: stars and comments after paying, newest first, with the average for the last 7 days (up or down on the week before) and how many unhappy guests (1–3 stars). Filter by stars or branch. 1–3 stars also arrive in your Telegram chat right away, so you can make it right.
+6. **Sales → Compare branches** (Chain plan, shown when you have two or more branches): every branch side by side for the last 7, 30 or 90 days: sales and the change on the period before, paid bills, average bill, cancelled orders, discounts, best seller; the best sellers of each branch; and a **busy hours** grid (darker = more orders) per day and hour, to plan staff.
+7. **Sales → Cash shifts**: Who opened and closed the drawer, expected vs counted cash, differences, cash in / out. **View** shows the four numbers on top (expected, counted, difference in red when short, takings), then the drawer as a statement (opening + cash received − change ± cash in/out − refunds = expected, dollars and riel side by side), takings by method, and every cash in / out with its reason (searchable when there are many).
+8. **Menu changes**: Edit prices, photos and availability any time; customers see changes on their next scan.
+9. **Your plan** (owners only; Account → Your plan): your plan, price and **Paid until**. A yellow bar at the top of every page shows when a payment is due, red when it is late.
    - **To pay**: scan Roumdoul's ABA / KHQR shown there, then tap **I have paid** and add the screenshot. Roumdoul confirms, usually the same day.
    - **Change plan**: pick a plan and monthly / yearly and see the price. Under **Before you confirm** the window repeats the key terms of that change (what you pay now, refunds, renewal, late payment); tick **I agree** and press **Confirm**. Upgrade: pay only the difference for the days left; it starts once Roumdoul confirms the payment. Downgrade: starts at your next renewal, no refund (**Keep my plan** cancels it). For pay-per-order plans, call Roumdoul.
    - **Late payment**: 3 days after the due date the back office becomes read-only until you pay. Orders, staff screens and QR codes keep working.
-   - **Locked features**: things your plan doesn't include show a yellow **Locked: not in your plan** box with the plan that has it and a **See plans** button (printing settings, CSV export, Telegram alerts, "Goes well with", recipes). Staff and guests simply don't see them. Upgrade and they come back with everything you set before.
+   - **Locked features**: things your plan doesn't include show a yellow **Locked: not in your plan** box with the plan that has it and a **See plans** button (printing settings, CSV export, Telegram alerts, "Goes well with", recipes, set menus, guest feedback, Compare branches). Staff and guests simply don't see them. Upgrade and they come back with everything you set before.
 
 ## When something goes wrong
 

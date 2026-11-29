@@ -51,7 +51,7 @@ class DailySales
                 ->whereHas('order', fn ($q) => $q
                     ->whereIn('table_session_id', $bills->pluck('table_session_id'))
                     ->where('status', '!=', OrderStatus::Cancelled->value))
-                ->get(['menu_item_id', 'name_en', 'name_km', 'quantity', 'line_total'])
+                ->get(['menu_item_id', 'parent_id', 'name_en', 'name_km', 'quantity', 'line_total'])
                 ->groupBy(fn (OrderItem $item) => $item->menu_item_id ?? 'deleted:'.$item->name_en);
 
             $row = DailyBranchSale::query()
@@ -65,7 +65,8 @@ class DailySales
                 'orders_count' => (clone $orders)->where('status', '!=', OrderStatus::Cancelled->value)->count(),
                 'cancelled_count' => (clone $orders)->where('status', OrderStatus::Cancelled->value)->count(),
                 'bills_count' => $bills->count(),
-                'items_count' => (int) $items->sum(fn ($group) => $group->sum('quantity')),
+                // A set counts once; its parts still show in the per-item sales (with $0 of their own).
+                'items_count' => (int) $items->sum(fn ($group) => $group->whereNull('parent_id')->sum('quantity')),
                 'gross' => (int) $bills->sum('subtotal'),
                 'discounts' => (int) $bills->sum('discount_total'),
                 'service_charge' => (int) $bills->sum('service_charge'),

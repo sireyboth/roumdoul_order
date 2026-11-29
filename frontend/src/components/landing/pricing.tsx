@@ -1,11 +1,12 @@
 "use client";
 
-/* Price cards on the start page. Plans and prices come from /admin > Plans, feature names from /admin > Plan features, "Coming soon" from the code (backend App\Enums\Feature::isBuilt()). */
+/* Price columns on the start page. Plans and prices come from /admin > Plans, feature names from /admin > Plan features, "Coming soon" from the code (backend App\Enums\Feature::isBuilt()). */
 
 import { useState } from "react";
-import { ArrowRight, Check, Clock, Phone, Receipt } from "lucide-react";
+import { ArrowRight, Check, Clock, Phone } from "lucide-react";
 import type { Plan } from "@/lib/types";
 import { buttonClass } from "../ui";
+import type { HomeLang } from "./home-text";
 
 /** $19 for whole dollars, $19.50 otherwise; riel as 75,000៛. */
 function price(minor: number, currency: string) {
@@ -14,42 +15,85 @@ function price(minor: number, currency: string) {
   return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
 }
 
-function limit(value: number | null, one: string, many: string) {
-  if (value === null) return `Unlimited ${many}`;
-  return `${value} ${value === 1 ? one : many}`;
-}
+const WORDS = {
+  km: {
+    period: "រយៈពេលបង់ប្រាក់",
+    monthly: "ប្រចាំខែ",
+    yearly: "ប្រចាំឆ្នាំ",
+    save: (n: number) => `សន្សំ ${n}%`,
+    perMonth: "/ ខែ",
+    perYear: "/ ឆ្នាំ",
+    aboutMonth: (p: string) => `ប្រហែល ${p} ក្នុងមួយខែ`,
+    trial: "សាកល្បងឥតគិតថ្លៃ",
+    popular: "ហាងភាគច្រើនជ្រើសរើស",
+    unlimited: (what: string) => `${what}មិនកំណត់`,
+    count: (n: number, what: string) => `${n} ${what}`,
+    branches: "សាខា",
+    tables: "តុ",
+    staff: "គណនីបុគ្គលិក",
+    screens: "ម៉ឺនុយ QR អេក្រង់ផ្ទះបាយ អ្នករត់តុ និងគិតលុយ",
+    soon: "ឆាប់ៗនេះ",
+    from: "ចាប់ពី",
+    perOrder: "/ ការកុម្ម៉ង់",
+    noMonthly: "មិនបង់ប្រចាំខែ។ បង់តែពេលភ្ញៀវកុម្ម៉ង់។",
+    call: "ហៅមកយើង",
+    noPlans: "ហៅមកយើង ដើម្បីដឹងតម្លៃថ្ងៃនេះ។ យើងនឹងរកគម្រោងដែលសមនឹងហាងរបស់អ្នក។",
+  },
+  en: {
+    period: "Billing period",
+    monthly: "Monthly",
+    yearly: "Yearly",
+    save: (n: number) => `Save ${n}%`,
+    perMonth: "/ month",
+    perYear: "/ year",
+    aboutMonth: (p: string) => `About ${p} a month`,
+    trial: "Start free trial",
+    popular: "What most shops pick",
+    unlimited: (what: string) => `Unlimited ${what}`,
+    count: (n: number, what: string) => `${n} ${what}`,
+    branches: "branches",
+    tables: "tables",
+    staff: "staff accounts",
+    screens: "QR menu, kitchen, waiter and cashier screens",
+    soon: "Coming soon",
+    from: "From",
+    perOrder: "/ order",
+    noMonthly: "No monthly fee. Pay only when guests order.",
+    call: "Call us",
+    noPlans: "Call us for today's prices. We'll find the right plan for your shop.",
+  },
+};
 
 export default function Pricing({
   plans: all,
   phone,
   signupUrl,
+  lang = "km",
 }: {
   plans: Plan[];
   phone: string;
   signupUrl: string;
+  lang?: HomeLang;
 }) {
   const [yearly, setYearly] = useState(false);
+  const w = WORDS[lang];
   const call = `tel:${phone.replace(/\s/g, "")}`;
   const plans = all.filter((p) => p.price_per_order === null);
   const perOrder = all.filter((p) => p.price_per_order !== null);
+  const limit = (value: number | null, what: string) => (value === null ? w.unlimited(what) : w.count(value, what));
 
   // Best saving across plans, shown on the "Yearly" switch.
   const saving = Math.max(
     0,
     ...plans
       .filter((p) => p.price_monthly > 0 && p.price_yearly > 0)
-      .map((p) =>
-        Math.round((1 - p.price_yearly / (p.price_monthly * 12)) * 100),
-      ),
+      .map((p) => Math.round((1 - p.price_yearly / (p.price_monthly * 12)) * 100)),
   );
 
   if (all.length === 0) {
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-3xl bg-[var(--surface)] p-8 text-center shadow-card">
-        <p className="text-[var(--muted)]">
-          Call us for today&apos;s prices. We&apos;ll find the right plan for
-          your shop.
-        </p>
+      <div className="flex max-w-xl flex-col items-start gap-4 border-l-2 border-[var(--brand)] pl-5">
+        <p className="text-[var(--muted)]">{w.noPlans}</p>
         <a href={call} className={buttonClass("brand", "lg")}>
           <Phone className="size-[18px]" aria-hidden />
           {phone}
@@ -59,19 +103,12 @@ export default function Pricing({
   }
 
   // The middle plan of an odd list is the one we recommend.
-  const featured =
-    plans.length >= 3 && plans.length % 2 === 1
-      ? Math.floor(plans.length / 2)
-      : -1;
+  const featured = plans.length >= 3 && plans.length % 2 === 1 ? Math.floor(plans.length / 2) : -1;
 
   return (
-    <div className="flex flex-col items-center gap-10">
+    <div className="flex flex-col gap-8">
       {plans.length > 0 && (
-        <div
-          role="radiogroup"
-          aria-label="Billing period"
-          className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 shadow-soft"
-        >
+        <div role="radiogroup" aria-label={w.period} className="flex items-center gap-1 self-start rounded-lg bg-[var(--chip)] p-1">
           {[false, true].map((isYearly) => (
             <button
               key={String(isYearly)}
@@ -79,20 +116,12 @@ export default function Pricing({
               role="radio"
               aria-checked={yearly === isYearly}
               onClick={() => setYearly(isYearly)}
-              className={`flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition ${
-                yearly === isYearly
-                  ? "bg-[var(--brand)] text-white dark:text-[#1a0f0f]"
-                  : "text-[var(--muted)] hover:text-[var(--fg)]"
+              className={`flex h-9 items-center gap-2 rounded-md px-4 text-sm font-semibold transition ${
+                yearly === isYearly ? "bg-[var(--surface)] text-[var(--fg)] shadow-soft" : "text-[var(--muted)] hover:text-[var(--fg)]"
               }`}
             >
-              {isYearly ? "Yearly" : "Monthly"}
-              {isYearly && saving > 0 && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${yearly ? "bg-white/20" : "bg-[var(--accent-soft)] text-[var(--fg)]"}`}
-                >
-                  Save {saving}%
-                </span>
-              )}
+              {isYearly ? w.yearly : w.monthly}
+              {isYearly && saving > 0 && <span className="text-xs text-[var(--brand)]">{w.save(saving)}</span>}
             </button>
           ))}
         </div>
@@ -100,7 +129,9 @@ export default function Pricing({
 
       {plans.length > 0 && (
         <div
-          className={`grid w-full gap-6 ${plans.length === 1 ? "max-w-sm" : plans.length === 2 ? "max-w-3xl md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3"}`}
+          className={`grid overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] max-md:divide-y md:divide-x divide-[var(--line)] ${
+            plans.length === 1 ? "max-w-sm" : plans.length === 2 ? "max-w-3xl md:grid-cols-2" : plans.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2 lg:grid-cols-4"
+          }`}
         >
           {plans.map((plan, i) => {
             const isFeatured = i === featured;
@@ -108,100 +139,49 @@ export default function Pricing({
             return (
               <article
                 key={plan.code}
-                style={{ "--i": i } as React.CSSProperties}
-                className={`anim-fade-up relative flex flex-col gap-6 rounded-3xl p-7 ${
-                  isFeatured
-                    ? "bg-[var(--surface)] shadow-float ring-2 ring-[var(--brand)] lg:-my-3 lg:py-10"
-                    : "border border-[var(--line)] bg-[var(--surface)] shadow-card"
-                }`}
+                className={`flex flex-col gap-5 p-6 ${isFeatured ? "border-t-4 border-t-[var(--brand)] bg-[var(--brand-soft)]/40" : "border-t-4 border-t-transparent"}`}
               >
-                {isFeatured && (
-                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4 py-1 text-xs font-bold whitespace-nowrap text-[#2b1d06]">
-                    Most popular
-                  </span>
-                )}
                 <div className="flex flex-col gap-1">
                   <h3 className="text-xl font-bold">{plan.name}</h3>
-                  {plan.description && (
-                    <p className="text-sm text-[var(--muted)]">
-                      {plan.description}
-                    </p>
-                  )}
+                  {isFeatured && <p className="text-sm font-semibold text-[var(--brand)]">{w.popular}</p>}
+                  {plan.description && <p className="text-sm text-[var(--muted)]">{plan.description}</p>}
                 </div>
 
-                <div className="flex flex-col gap-1">
+                <div>
                   <p className="flex items-baseline gap-1.5">
-                    <span className="text-5xl font-bold tracking-tight">
-                      {price(amount, plan.currency)}
-                    </span>
-                    <span className="text-[var(--muted)]">
-                      / {yearly ? "year" : "month"}
-                    </span>
+                    <span className="text-4xl font-bold tabular-nums">{price(amount, plan.currency)}</span>
+                    <span className="text-[var(--muted)]">{yearly ? w.perYear : w.perMonth}</span>
                   </p>
                   <p className="h-5 text-sm text-[var(--muted)]">
-                    {yearly && plan.price_yearly > 0
-                      ? `About ${price(Math.round(plan.price_yearly / 12), plan.currency)} a month`
-                      : " "}
+                    {yearly && plan.price_yearly > 0 ? w.aboutMonth(price(Math.round(plan.price_yearly / 12), plan.currency)) : " "}
                   </p>
                 </div>
 
-                <a
-                  href={signupUrl}
-                  className={buttonClass(
-                    isFeatured ? "brand" : "neutral",
-                    "lg",
-                    "w-full",
-                  )}
-                >
-                  Start free trial
-                  <ArrowRight className="size-[18px]" aria-hidden />
+                <a href={signupUrl} className={buttonClass(isFeatured ? "brand" : "neutral", "md", "w-full")}>
+                  {w.trial}
+                  <ArrowRight className="size-4" aria-hidden />
                 </a>
 
-                <ul className="flex flex-col gap-3 border-t border-[var(--line)] pt-6 text-[15px]">
-                  {[
-                    limit(plan.max_branches, "branch", "branches"),
-                    limit(plan.max_tables, "table", "tables"),
-                    limit(plan.max_staff, "staff account", "staff accounts"),
-                    "QR menu, kitchen, waiter and cashier screens",
-                  ].map((text) => (
+                <ul className="flex flex-col gap-2.5 border-t border-[var(--line)] pt-5 text-[15px]">
+                  {[limit(plan.max_branches, w.branches), limit(plan.max_tables, w.tables), limit(plan.max_staff, w.staff), w.screens].map((text) => (
                     <li key={text} className="flex gap-2.5">
-                      <Check
-                        className="mt-0.5 size-[18px] shrink-0 text-[var(--brand)]"
-                        strokeWidth={2.6}
-                        aria-hidden
-                      />
+                      <Check className="mt-1 size-4 shrink-0 text-[var(--brand)]" strokeWidth={2.6} aria-hidden />
                       {text}
                     </li>
                   ))}
-                  {plan.features.map((feature) => {
-                    return (
-                      <li key={feature.key} className="flex gap-2.5">
-                        {feature.coming_soon ? (
-                          <Clock
-                            className="mt-0.5 size-[18px] shrink-0 text-[var(--muted)]"
-                            strokeWidth={2.2}
-                            aria-hidden
-                          />
-                        ) : (
-                          <Check
-                            className="mt-0.5 size-[18px] shrink-0 text-[var(--brand)]"
-                            strokeWidth={2.6}
-                            aria-hidden
-                          />
-                        )}
-                        <span
-                          className={feature.coming_soon ? "text-[var(--muted)]" : ""}
-                        >
-                          {feature.name}
-                          {feature.coming_soon && (
-                            <span className="ml-1.5 rounded-full bg-[var(--chip)] px-2 py-0.5 text-xs font-medium whitespace-nowrap">
-                              Coming soon
-                            </span>
-                          )}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {plan.features.map((feature) => (
+                    <li key={feature.key} className={`flex gap-2.5 ${feature.coming_soon ? "text-[var(--muted)]" : ""}`}>
+                      {feature.coming_soon ? (
+                        <Clock className="mt-1 size-4 shrink-0" strokeWidth={2.2} aria-hidden />
+                      ) : (
+                        <Check className="mt-1 size-4 shrink-0 text-[var(--brand)]" strokeWidth={2.6} aria-hidden />
+                      )}
+                      <span>
+                        {feature.name}
+                        {feature.coming_soon && <span className="ml-1.5 text-xs whitespace-nowrap">({w.soon})</span>}
+                      </span>
+                    </li>
+                  ))}
                 </ul>
               </article>
             );
@@ -213,30 +193,20 @@ export default function Pricing({
       {perOrder.map((plan) => (
         <article
           key={plan.code}
-          className="anim-fade-up flex w-full flex-col items-center gap-6 rounded-3xl border border-dashed border-[var(--brand)] bg-[var(--brand-soft)] p-7 text-center md:flex-row md:text-left"
+          className="flex flex-col gap-4 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 md:flex-row md:items-center md:gap-8"
         >
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[var(--brand)] text-white dark:text-[#1a0f0f]">
-            <Receipt className="size-7" strokeWidth={2} aria-hidden />
-          </span>
           <div className="flex flex-1 flex-col gap-1">
             <h3 className="text-xl font-bold">{plan.name}</h3>
-            <p className="text-[var(--muted)]">
-              {plan.description ??
-                "No monthly fee. Pay only when guests order."}
-            </p>
+            <p className="text-[var(--muted)]">{plan.description ?? w.noMonthly}</p>
           </div>
-          <p className="flex flex-col items-center md:items-end">
-            <span className="text-sm text-[var(--muted)]">From</span>
-            <span className="flex items-baseline gap-1.5">
-              <span className="text-4xl font-bold tracking-tight">
-                {price(plan.price_per_order ?? 0, plan.currency)}
-              </span>
-              <span className="text-[var(--muted)]">/ order</span>
-            </span>
+          <p className="flex items-baseline gap-1.5">
+            <span className="text-sm text-[var(--muted)]">{w.from}</span>
+            <span className="text-3xl font-bold tabular-nums">{price(plan.price_per_order ?? 0, plan.currency)}</span>
+            <span className="text-[var(--muted)]">{w.perOrder}</span>
           </p>
-          <a href={call} className={buttonClass("brand", "lg")}>
-            <Phone className="size-[18px]" aria-hidden />
-            Call us
+          <a href={call} className={buttonClass("neutral", "md")}>
+            <Phone className="size-4" aria-hidden />
+            {w.call}
           </a>
         </article>
       ))}

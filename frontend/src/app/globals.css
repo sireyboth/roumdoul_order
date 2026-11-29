@@ -683,3 +683,10 @@ body {
     padding: 0;
   }
 }
+
+/* Start page receipt: torn bottom edge, like paper off an 80 mm printer. */
+.receipt-paper {
+  --tooth: 8px;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(var(--tooth) * 2) 100%;
+}

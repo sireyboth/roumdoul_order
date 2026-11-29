@@ -27,6 +27,7 @@ Route::prefix('public/tables/{token}')
         Route::get('/session', [PublicOrderController::class, 'session'])->middleware('throttle:public-read');
         Route::post('/orders', [PublicOrderController::class, 'store'])->middleware('throttle:public-write');
         Route::post('/requests', [PublicOrderController::class, 'requestService'])->middleware('throttle:public-write');
+        Route::post('/feedback', [PublicOrderController::class, 'feedback'])->middleware('throttle:public-write');
     });
 
 // Staff screens (kitchen, waiter, cashier): Sanctum bearer tokens.

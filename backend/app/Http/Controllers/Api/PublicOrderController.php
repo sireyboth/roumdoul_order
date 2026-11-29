@@ -3,19 +3,23 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\BillStatus;
+use App\Enums\Feature;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Models\DiningTable;
 use App\Models\Order;
 use App\Models\ServiceRequest;
 use App\Models\TableSession;
+use App\Services\Feedback\FeedbackService;
 use App\Services\MenuBuilder;
 use App\Services\Ordering\LocationCheck;
 use App\Services\Ordering\OrderPlacer;
 use App\Services\Ordering\OrderPresenter;
 use App\Services\Ordering\ServiceRequests;
 use App\Services\TelegramNotifier;
+use App\Support\FeatureGate;
 use App\Support\Live;
+use App\Support\MenuLanguages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -42,6 +46,11 @@ class PublicOrderController extends Controller
             'items.*.menu_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.OrderPlacer::MAX_QUANTITY],
             'items.*.option_ids' => ['array', 'max:20'],
+            // A set menu: one chosen choice per step, each with its own options.
+            'items.*.parts' => ['array', 'max:10'],
+            'items.*.parts.*.choice_id' => ['required', 'integer'],
+            'items.*.parts.*.option_ids' => ['array', 'max:20'],
+            'items.*.parts.*.option_ids.*' => ['integer'],
             'items.*.option_ids.*' => ['integer'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
             ...LocationCheck::rules(),
@@ -80,6 +89,7 @@ class PublicOrderController extends Controller
                 // Lets the phone that was part of the last visit say "Paid, thank you".
                 // Only the outcome, never the orders: the next customer may already be at the table.
                 'last_visit' => $this->lastVisit($table->id),
+                'visit_ref' => null,
                 'live_channel' => Live::enabled() ? Live::tableChannel($table->id) : null,
             ]])->header('Cache-Control', 'no-store');
         }
@@ -104,6 +114,8 @@ class PublicOrderController extends Controller
                 'vat' => $bill->vat,
             ] : null,
             'last_visit' => null,
+            // Kept by the phone; after paying it can rate this visit (FeedbackService). Plan feature: no ref, no stars.
+            'visit_ref' => $table->branch->company->hasFeature(Feature::Feedback) ? $session->visitRef() : null,
             'live_channel' => Live::enabled() ? Live::tableChannel($table->id) : null,
         ]])->header('Cache-Control', 'no-store');
     }
@@ -124,6 +136,30 @@ class PublicOrderController extends Controller
         }
 
         return ['result' => 'paid', 'closed_at' => $last->closed_at->toIso8601String()];
+    }
+
+    /** Stars and a comment after paying. Only a phone that was at the table can send it (visit_ref). */
+    public function feedback(Request $request, string $token, FeedbackService $service): JsonResponse
+    {
+        $resolved = $this->table($token);
+        FeatureGate::authorize($resolved->branch->company, Feature::Feedback);
+
+        $data = $request->validate([
+            'visit_ref' => ['required', 'string', 'size:32', 'regex:/^[a-f0-9]+$/'],
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'comment' => ['nullable', 'string', 'max:500'],
+            'language' => ['nullable', Rule::in(array_keys(MenuLanguages::SUPPORTED))],
+        ]);
+
+        ['feedback' => $feedback, 'created' => $created] = $service->submit(
+            $resolved, $data['visit_ref'], (int) $data['rating'], $data['comment'] ?? null, $data['language'] ?? null,
+        );
+
+        return response()->json(['data' => [
+            'rating' => $feedback->rating,
+            // 4-5 stars and the restaurant set a link: "Review us on Google".
+            'review_url' => FeedbackService::reviewUrl($feedback),
+        ]], $created ? 201 : 200);
     }
 
     public function requestService(Request $request, string $token, ServiceRequests $service): JsonResponse

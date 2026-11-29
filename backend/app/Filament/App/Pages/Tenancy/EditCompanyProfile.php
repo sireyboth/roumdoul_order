@@ -6,7 +6,9 @@ use App\Enums\Feature;
 use App\Filament\Shared\Locked;
 use App\Support\FeatureGate;
 use App\Support\MenuAccess;
+use App\Support\MenuLanguages;
 use App\Support\Uploads;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -58,6 +60,31 @@ class EditCompanyProfile extends EditTenantProfile
                                 ->label('Short description')
                                 ->placeholder('e.g. Coffee & brunch in BKK1')
                                 ->maxLength(120),
+                            Locked::callout(Feature::Feedback),
+                            TextInput::make('google_review_url')
+                                ->disabled(fn () => ! FeatureGate::allows(Feature::Feedback))
+                                ->label('Google review link')
+                                ->url()
+                                ->maxLength(500)
+                                ->placeholder('https://g.page/r/.../review')
+                                ->helperText('Happy guests (4–5 stars) are asked to review you on Google. In Google Business Profile, tap "Ask for reviews" and copy the link.')
+                                ->columnSpanFull(),
+                        ]),
+                    Tab::make('Menu languages')
+                        ->icon(Heroicon::OutlinedLanguage)
+                        ->columns(['default' => 1, 'md' => 2])
+                        ->schema([
+                            Select::make('main_language')
+                                ->label('Main language')
+                                ->options(MenuLanguages::LABELS)
+                                ->required()
+                                ->selectablePlaceholder(false)
+                                ->helperText('Every menu name needs this one. Guests see it when a name has no translation.'),
+                            CheckboxList::make('more_languages')
+                                ->label('Also write the menu in')
+                                ->options(MenuLanguages::LABELS)
+                                ->columns(3)
+                                ->helperText('Guests pick their language on the menu. Each name gets an extra box for these. Ticking the main language here changes nothing.'),
                         ]),
                     Tab::make('Pictures')
                         ->icon(Heroicon::OutlinedPhoto)
@@ -154,5 +181,24 @@ class EditCompanyProfile extends EditTenantProfile
                         ]),
                 ]),
         ]);
+    }
+
+    /** `languages` is one list (first = main); the form shows it as main + extras. */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $languages = MenuLanguages::clean($data['languages'] ?? null);
+        $data['main_language'] = $languages[0];
+        $data['more_languages'] = array_slice($languages, 1);
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $main = $data['main_language'] ?? MenuLanguages::DEFAULT[0];
+        $data['languages'] = MenuLanguages::clean([$main, ...($data['more_languages'] ?? [])]);
+        unset($data['main_language'], $data['more_languages']);
+
+        return $data;
     }
 }

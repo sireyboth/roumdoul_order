@@ -65,7 +65,7 @@ class BackOfficeLookTest extends TestCase
         $this->company->update(['logo_path' => 'logos/demo.png']);
         $this->company->branches()->update(['address' => 'Street 308, BKK1']);
         $table = $this->company->diningTables()->firstOrFail();
-        $item = $this->company->menuItems()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $item = $this->company->menuItems()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         app(OrderPlacer::class)->place($table, [['menu_item_id' => $item->id, 'quantity' => 1]]);
 
         $this->assertFalse(SetupChecklist::canView());
@@ -106,7 +106,7 @@ class BackOfficeLookTest extends TestCase
     public function test_order_modal_lists_items_in_a_table_with_the_subtotal(): void
     {
         $table = $this->company->diningTables()->firstOrFail();
-        $rice = $this->company->menuItems()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $rice = $this->company->menuItems()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         $order = app(OrderPlacer::class)->place($table, [['menu_item_id' => $rice->id, 'quantity' => 2, 'note' => 'No chili']]);
 
         Livewire::test(ListOrders::class)
@@ -116,7 +116,7 @@ class BackOfficeLookTest extends TestCase
 
     public function test_option_group_choices_fold_to_one_line_with_the_extra_price(): void
     {
-        $size = OptionGroup::query()->where('company_id', $this->company->id)->where('name_en', 'Size')->firstOrFail();
+        $size = OptionGroup::query()->where('company_id', $this->company->id)->where('name->en', 'Size')->firstOrFail();
 
         Livewire::test(ListOptionGroups::class)
             ->mountTableAction('edit', $size)

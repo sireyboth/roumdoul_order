@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Categories;
 
+use App\Filament\App\MenuNameFields;
 use App\Filament\App\MenuOwnerFields;
 use App\Filament\App\Resources\Categories\Pages\ListCategories;
 use App\Models\Category;
@@ -12,7 +13,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -37,13 +37,17 @@ class CategoryResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name_en';
 
+    /** @return list<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return MenuNameFields::globalSearchAttributes();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
             MenuOwnerFields::belongsTo('category'),
-            TextInput::make('name_km')->label('Name (Khmer)')->required()->maxLength(120),
-            TextInput::make('name_en')->label('Name (English)')->required()->maxLength(120),
-            TextInput::make('name_zh')->label('Name (Chinese)')->maxLength(120),
+            MenuNameFields::name(placeholders: ['km' => 'កាហ្វេ', 'en' => 'Coffee', 'zh' => '咖啡']),
             FileUpload::make('image_path')->label('Image')->image()->disk(Uploads::disk())->directory('categories')->maxSize(2048),
             Toggle::make('is_active')->label('Show on menu')->default(true),
         ]);
@@ -60,8 +64,10 @@ class CategoryResource extends Resource
             ->reorderable(MenuAccess::isOwner() ? 'sort_order' : null)
             ->columns([
                 ImageColumn::make('image_path')->label('')->disk(Uploads::disk())->square()->size(40),
-                TextColumn::make('name_km')->label('Khmer')->searchable()->weight('bold'),
-                TextColumn::make('name_en')->label('English')->searchable()->visibleFrom('sm'),
+                TextColumn::make('name_km')->label('Name')
+                    ->description(fn (Category $record) => $record->name_en === $record->name_km ? null : $record->name_en)
+                    ->searchable(query: fn (Builder $query, string $search) => MenuNameFields::search($query, $search))
+                    ->weight('bold'),
                 MenuOwnerFields::column(),
                 TextColumn::make('menu_items_count')->label('Items')->counts('menuItems')->badge(),
                 ToggleColumn::make('is_active')->label('Shown')

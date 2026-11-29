@@ -7,7 +7,7 @@ import { receiptUrl, staffApi, unfinishedOrders, unfinishedText, type BillDetail
 import type { Lang } from "@/lib/types";
 import { newKey } from "@/lib/table-api";
 import { formatMoney } from "@/lib/money";
-import { pick } from "@/lib/i18n";
+import { pick, t } from "@/lib/i18n";
 import Sheet from "../../sheet";
 import PayPanel, { type Method } from "../pay-panel";
 import PinForm from "../pin-form";
@@ -268,10 +268,12 @@ export default function CashierPane({
             <li key={key} style={{ height: LINE.h }} className={`flex items-center justify-between gap-3 border-b border-[var(--line)] last:border-b-0 ${order.counts ? "" : "opacity-50"}`}>
               <span className="min-w-0">
                 <span className={`block truncate ${order.counts ? "" : "line-through"}`}>
-                  <span className="font-semibold tabular-nums">{item.quantity}×</span> {pick(item.name, lang)}
+                  {item.kind === "part" ? <span className="pl-3 text-[var(--muted)]">↳ </span> : <span className="font-semibold tabular-nums">{item.quantity}× </span>}
+                  {pick(item.name, lang)}
                   {item.options.length > 0 && <span className="text-[var(--muted)]"> · {item.options.map((o) => pick(o, lang)).join(", ")}</span>}
                 </span>
                 <span className="flex items-center gap-1 truncate text-xs text-[var(--muted)]">
+                  {item.kind === "part" && item.set && <>{t("inSet", lang)}: {pick(item.set, lang)} · </>}
                   #{order.number} · <span className="capitalize">{!order.counts ? "cancelled" : order.skips_screens && order.status === "served" ? "at counter" : order.status}</span> · {order.source === "waiter" ? `by ${order.placed_by ?? "staff"}` : "QR"}
                   {item.note && (
                     <>
@@ -293,7 +295,11 @@ export default function CashierPane({
                     Cancel
                   </button>
                 )}
-                <span className="font-semibold tabular-nums">{money(item.line_total ?? 0)}</span>
+                {item.kind === "part" ? (
+                  <span className="text-[var(--muted)]">—</span>
+                ) : (
+                  <span className="font-semibold tabular-nums">{money(item.line_total ?? 0)}</span>
+                )}
               </span>
             </li>
           ))}

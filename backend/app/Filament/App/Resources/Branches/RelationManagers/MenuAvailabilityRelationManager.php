@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Branches\RelationManagers;
 
+use App\Filament\App\MenuNameFields;
 use App\Models\BranchMenuItem;
 use App\Models\Category;
 use App\Support\Money;
@@ -40,7 +41,7 @@ class MenuAvailabilityRelationManager extends RelationManager
                 TextColumn::make('menuItem.name_en')
                     ->label('Item')
                     ->description(fn (BranchMenuItem $record) => $record->menuItem?->name_km)
-                    ->searchable(),
+                    ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('menuItem', fn (Builder $q) => $q->whereNameLike($search))),
                 TextColumn::make('menuItem.category.name_en')->label('Category')->visibleFrom('md'),
                 TextColumn::make('menuItem.price')
                     ->label('Company price')
@@ -68,7 +69,7 @@ class MenuAvailabilityRelationManager extends RelationManager
             ])
             ->filters([
                 SelectFilter::make('category')
-                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->forBranch($this->getOwnerRecord()->getKey())->orderBy('sort_order')->pluck('name_en', 'id'))
+                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->forBranch($this->getOwnerRecord()->getKey())->orderBy('sort_order')->get()->mapWithKeys(fn (Category $c) => [$c->id => MenuNameFields::label($c)]))
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
                         ? $query->whereHas('menuItem', fn (Builder $q) => $q->where('category_id', $data['value']))
                         : $query),

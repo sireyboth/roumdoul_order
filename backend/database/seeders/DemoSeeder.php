@@ -38,7 +38,11 @@ class DemoSeeder extends Seeder
             'currency' => 'USD',
         ], $owner, 'pro');
 
-        $company->update(['status' => CompanyStatus::Active, 'trial_ends_at' => null, 'tagline' => 'Coffee, tea & brunch']);
+        $company->update([
+            'status' => CompanyStatus::Active, 'trial_ends_at' => null, 'tagline' => 'Coffee, tea & brunch',
+            // Guests pick ខ្មែរ / English / 中文 on the menu.
+            'languages' => ['km', 'en', 'zh'],
+        ]);
 
         // Manager PIN for approving discounts, voids and refunds on the cashier screen.
         $company->memberships()->where('user_id', $owner->id)->update(['pin_hash' => bcrypt('1234')]);
@@ -104,6 +108,19 @@ class DemoSeeder extends Seeder
         $this->suggest($numPang, [$khmerCoffee, $latte]);
         $this->suggest($friedRice, [$lemonTea, $khmerCoffee]);
 
+        // A set menu (Pro plan): one price, the guest picks a drink and a bite.
+        $sets = $this->category($company, 'ឈុត', 'Sets', 4);
+        $breakfast = MenuItem::query()->create([
+            'company_id' => $company->id, 'category_id' => $sets->id, 'type' => MenuItem::COMBO,
+            'name' => $this->names('ឈុតអាហារពេលព្រឹក', 'Breakfast set'), 'price' => 300, 'sort_order' => 100,
+        ]);
+        $drink = $breakfast->comboSteps()->create(['company_id' => $company->id, 'name' => ['km' => 'ជ្រើសភេសជ្ជៈ', 'en' => 'Pick a drink', 'zh' => '选择饮品'], 'sort_order' => 0]);
+        $drink->choices()->create(['company_id' => $company->id, 'menu_item_id' => $khmerCoffee->id, 'sort_order' => 0]);
+        $drink->choices()->create(['company_id' => $company->id, 'menu_item_id' => $latte->id, 'extra_price' => 50, 'sort_order' => 1]);
+        $drink->choices()->create(['company_id' => $company->id, 'menu_item_id' => $lemonTea->id, 'sort_order' => 2]);
+        $bite = $breakfast->comboSteps()->create(['company_id' => $company->id, 'name' => ['km' => 'ជ្រើសអាហារ', 'en' => 'Pick a bite', 'zh' => '选择餐点'], 'sort_order' => 1]);
+        $bite->choices()->create(['company_id' => $company->id, 'menu_item_id' => $numPang->id, 'sort_order' => 0]);
+
         $this->floorPlan($company, $branch);
 
         foreach (['kitchen' => 'Demo Kitchen', 'waiter' => 'Demo Waiter', 'cashier' => 'Demo Cashier'] as $role => $name) {
@@ -125,10 +142,29 @@ class DemoSeeder extends Seeder
         }
     }
 
+    /** Chinese names for the demo menu (by English name). */
+    private const CHINESE = [
+        'Coffee' => '咖啡', 'Tea' => '茶', 'Food' => '餐点', 'Sets' => '套餐', 'Breakfast set' => '早餐套餐',
+        'Size' => '大小', 'Small' => '小杯', 'Medium' => '中杯', 'Large' => '大杯',
+        'Sugar level' => '甜度', 'No sugar' => '无糖', '50% sugar' => '半糖', 'Normal sugar' => '正常糖',
+        'Ice' => '冰量', 'Less ice' => '少冰', 'Normal ice' => '正常冰',
+        'Extras' => '加料', 'Extra shot' => '加浓缩', 'Milk foam' => '奶泡',
+        'Spice level' => '辣度', 'Not spicy' => '不辣', 'A little spicy' => '微辣', 'Very spicy' => '特辣',
+        'Iced Khmer coffee' => '高棉冰咖啡', 'Iced latte' => '冰拿铁', 'Hot Americano' => '热美式',
+        'Bubble milk tea' => '珍珠奶茶', 'Iced lemon tea' => '冰柠檬茶', 'Fried rice' => '炒饭',
+        'Khmer rice noodles' => '高棉米粉', 'Num pang (baguette)' => '柬式法棍',
+    ];
+
+    /** @return array<string, string> */
+    private function names(string $km, string $en): array
+    {
+        return array_filter(['km' => $km, 'en' => $en, 'zh' => self::CHINESE[$en] ?? null]);
+    }
+
     private function category(Company $company, string $km, string $en, int $sort): Category
     {
         return Category::query()->create([
-            'company_id' => $company->id, 'name_km' => $km, 'name_en' => $en, 'sort_order' => $sort,
+            'company_id' => $company->id, 'name' => $this->names($km, $en), 'sort_order' => $sort,
         ]);
     }
 
@@ -136,12 +172,12 @@ class DemoSeeder extends Seeder
     private function group(Company $company, string $km, string $en, int $min, int $max, array $options): OptionGroup
     {
         $group = OptionGroup::query()->create([
-            'company_id' => $company->id, 'name_km' => $km, 'name_en' => $en, 'min_select' => $min, 'max_select' => $max,
+            'company_id' => $company->id, 'name' => $this->names($km, $en), 'min_select' => $min, 'max_select' => $max,
         ]);
 
         foreach ($options as $i => [$okm, $oen, $delta, $default]) {
             $group->options()->create([
-                'company_id' => $company->id, 'name_km' => $okm, 'name_en' => $oen,
+                'company_id' => $company->id, 'name' => $this->names($okm, $oen),
                 'price_delta' => $delta, 'is_default' => $default, 'sort_order' => $i,
             ]);
         }
@@ -157,8 +193,7 @@ class DemoSeeder extends Seeder
         $item = MenuItem::query()->create([
             'company_id' => $company->id,
             'category_id' => $category->id,
-            'name_km' => $km,
-            'name_en' => $en,
+            'name' => $this->names($km, $en),
             'price' => $price,
             'station' => $station,
             'sort_order' => ++$sort,

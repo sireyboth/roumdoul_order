@@ -49,8 +49,8 @@ class BillingTest extends TestCase
     /** Fried rice $3.00 + small iced latte $2.25 = $5.25 */
     private function placeOrder(?DiningTable $table = null): Order
     {
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
         $pick = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->all();
 
         return app(OrderPlacer::class)->place($table ?? $this->table, [

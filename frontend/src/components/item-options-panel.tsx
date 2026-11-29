@@ -4,7 +4,7 @@ import { SlidersHorizontal, StickyNote, X } from "lucide-react";
 import type { CartLine, Lang, MenuItem } from "@/lib/types";
 import { formatMoney } from "@/lib/money";
 import { pick, t } from "@/lib/i18n";
-import { OptionGroupFields, QuantityStepper, useItemChoices } from "./item-sheet";
+import { ChoiceFields, QuantityStepper, useItemChoices } from "./item-sheet";
 import { inputClass } from "./ui";
 import { cutText } from "@/lib/text";
 
@@ -60,7 +60,8 @@ function Choices({
   onClose: () => void;
   box: string;
 }) {
-  const { selected, toggle, quantity, setQuantity, note, setNote, line, valid } = useItemChoices(item);
+  const choices = useItemChoices(item);
+  const { quantity, setQuantity, note, setNote, line, valid } = choices;
 
   return (
     <section className={`${box} anim-fade-in min-h-0 overflow-hidden`} aria-label={`Options for ${pick(item.name, lang)}`}>
@@ -75,7 +76,7 @@ function Choices({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        <OptionGroupFields item={item} lang={lang} currency={currency} selected={selected} onToggle={toggle} compact />
+        <ChoiceFields item={item} lang={lang} currency={currency} choices={choices} compact />
         <label className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 text-sm font-semibold">
             <StickyNote className="size-4 text-[var(--muted)]" aria-hidden /> {t("note", lang)}

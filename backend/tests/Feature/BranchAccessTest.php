@@ -63,7 +63,7 @@ class BranchAccessTest extends TestCase
     private function sale(Branch $branch): Order
     {
         $table = DiningTable::query()->seated()->where('branch_id', $branch->id)->orderBy('id')->firstOrFail();
-        $noodles = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $noodles = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         $order = app(OrderPlacer::class)->place($table, [['menu_item_id' => $noodles->id, 'quantity' => 1]], idempotencyKey: (string) Str::uuid());
 
         $cashier = $this->owner;

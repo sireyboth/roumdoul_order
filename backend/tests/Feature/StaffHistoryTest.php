@@ -45,7 +45,7 @@ class StaffHistoryTest extends TestCase
 
     private function placeOrder(string $item = 'Fried rice'): Order
     {
-        $menuItem = MenuItem::query()->where('name_en', $item)->with('optionGroups.options')->firstOrFail();
+        $menuItem = MenuItem::query()->where('name->en', $item)->with('optionGroups.options')->firstOrFail();
         // First choice of every required group (spice level, size...).
         $options = $menuItem->optionGroups->where('min_select', '>', 0)->map(fn ($g) => $g->options->first()->id)->values()->all();
 

@@ -3,6 +3,7 @@
 namespace App\Filament\App\Stock;
 
 use App\Enums\Feature;
+use App\Filament\App\MenuNameFields;
 use App\Filament\Shared\Locked;
 use App\Models\Branch;
 use App\Models\Ingredient;
@@ -81,7 +82,7 @@ final class RecipeFields
             $fields[] = Select::make('menu_item_id')
                 ->label('Only on')
                 ->placeholder('Any item')
-                ->options(fn () => MenuItem::query()->where('company_id', Tenant::id())->orderBy('name_en')->pluck('name_en', 'id'))
+                ->options(fn () => MenuItem::query()->where('company_id', Tenant::id())->orderBy('name->en')->get()->mapWithKeys(fn (MenuItem $m) => [$m->id => MenuNameFields::label($m)]))
                 ->searchable()
                 ->columnSpan(['lg' => 3]);
             $fields[] = Select::make('replaces_ingredient_id')

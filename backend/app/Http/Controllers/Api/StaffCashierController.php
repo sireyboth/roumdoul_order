@@ -220,6 +220,11 @@ class StaffCashierController extends Controller
             'items.*.menu_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.OrderPlacer::MAX_QUANTITY],
             'items.*.option_ids' => ['array', 'max:20'],
+            // A set menu: one chosen choice per step, each with its own options.
+            'items.*.parts' => ['array', 'max:10'],
+            'items.*.parts.*.choice_id' => ['required', 'integer'],
+            'items.*.parts.*.option_ids' => ['array', 'max:20'],
+            'items.*.parts.*.option_ids.*' => ['integer'],
             'items.*.option_ids.*' => ['integer'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
         ]);

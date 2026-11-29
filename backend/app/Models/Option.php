@@ -4,15 +4,16 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BumpsMenuVersion;
+use App\Models\Concerns\HasTranslatedName;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Option extends Model
 {
-    use BelongsToCompany, BumpsMenuVersion;
+    use BelongsToCompany, BumpsMenuVersion, HasTranslatedName;
 
-    protected $fillable = ['company_id', 'option_group_id', 'name_km', 'name_en', 'price_delta', 'is_default', 'is_active', 'sort_order'];
+    protected $fillable = ['company_id', 'option_group_id', 'price_delta', 'is_default', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {

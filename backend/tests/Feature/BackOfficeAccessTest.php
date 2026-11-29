@@ -57,7 +57,7 @@ class BackOfficeAccessTest extends TestCase
     public function test_order_page_shows_and_cancels_with_reason(): void
     {
         $table = $this->company->diningTables()->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         $order = app(OrderPlacer::class)->place($table, [['menu_item_id' => $rice->id, 'quantity' => 2]]);
 
         $this->actingAs($this->owner)->get('/app/demo-cafe/orders')->assertOk()->assertSee('#'.$order->number);

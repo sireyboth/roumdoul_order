@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\CompareBranches;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\Tenancy\EditCompanyProfile;
 use App\Filament\App\Pages\Tenancy\RegisterCompany;
@@ -89,6 +90,7 @@ class AppPanelProvider extends PanelProvider
                 Dashboard::class,
                 YourPlan::class,
                 StockDashboard::class,
+                CompareBranches::class,
             ])
             ->middleware([
                 EncryptCookies::class,

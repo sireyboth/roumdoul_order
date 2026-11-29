@@ -31,7 +31,8 @@ function getEcho(): Echo<"reverb"> | null {
     wsPort: port,
     wssPort: port,
     forceTLS: scheme === "https",
-    enabledTransports: ["ws", "wss"],
+    // Only the transport that matches the scheme, so a stopped Reverb logs one error, not two.
+    enabledTransports: scheme === "https" ? ["wss"] : ["ws"],
     // Private (staff) channels: sign in through this site's proxy with the staff token.
     authorizer: (channel: { name: string }) => ({
       authorize: (socketId: string, callback: (error: Error | null, data: { auth: string } | null) => void) => {

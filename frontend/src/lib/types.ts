@@ -1,4 +1,4 @@
-export type Lang = "km" | "en";
+export type Lang = "km" | "en" | "zh";
 
 export type Names = { km: string | null; en: string | null; zh?: string | null };
 
@@ -17,8 +17,27 @@ export type OptionGroup = {
   options: MenuOption[];
 };
 
+/** One pick in a set step: a normal menu item, maybe with an extra charge, with its own choices. */
+export type ComboChoice = {
+  id: number;
+  menu_item_id: number;
+  name: Names;
+  image_url: string | null;
+  /** Its price alone, to show how much the set saves. */
+  price: number;
+  extra_price: number;
+  sold_out_until: string | null;
+  option_groups: OptionGroup[];
+};
+
+/** "Pick a drink": the guest picks exactly one choice. */
+export type ComboStep = { id: number; name: Names; choices: ComboChoice[] };
+
 export type MenuItem = {
   id: number;
+  /** "combo" = a set menu: its own price, `steps` instead of option groups. */
+  type?: "single" | "combo";
+  steps?: ComboStep[];
   name: Names;
   description: Names;
   image_url: string | null;
@@ -43,6 +62,8 @@ export type TableMenu = {
     cover_url?: string | null;
     tagline?: string | null;
     currency: "USD" | "KHR";
+    /** Languages the restaurant writes its menu in; first = main. Older servers send none. */
+    languages?: Lang[];
     khr_per_usd: number;
     vat_bp: number;
     service_charge_bp: number;
@@ -68,6 +89,8 @@ export type CartLine = {
   unitPrice: number;
   optionIds: number[];
   optionNames: Names[];
+  /** A set: the pick per step and its options (optionNames then lists the parts). */
+  parts?: { choice_id: number; option_ids: number[] }[];
   quantity: number;
   note: string;
 };
@@ -75,6 +98,10 @@ export type CartLine = {
 export type OrderStatus = "placed" | "accepted" | "preparing" | "ready" | "served" | "completed" | "cancelled";
 
 export type PlacedOrderItem = {
+  /** "set" carries the price; each "part" (price 0) belongs to the set just above it. */
+  kind?: "item" | "set" | "part";
+  /** For a part: the set's name. */
+  set?: Names;
   name: Names;
   quantity: number;
   unit_price: number;
@@ -114,6 +141,8 @@ export type TableSessionState = {
   bill: TableBill | null;
   /** When the table is free again: how the last visit ended (only "paid" is reported). */
   last_visit: { result: "paid"; closed_at: string } | null;
+  /** Private reference of the open visit; the phone keeps it to rate the visit after paying. */
+  visit_ref?: string | null;
   /** Reverb channel for instant updates; null when live updates are off. */
   live_channel: string | null;
 };

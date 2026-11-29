@@ -29,7 +29,14 @@ async function call<T>(token: string, action: string, init?: RequestInit): Promi
   return body.data as T;
 }
 
-export type OrderLineInput = { menu_item_id: number; quantity: number; option_ids: number[]; note?: string };
+export type OrderLineInput = {
+  menu_item_id: number;
+  quantity: number;
+  option_ids: number[];
+  /** A set menu: one choice per step with its options. */
+  parts?: { choice_id: number; option_ids: number[] }[];
+  note?: string;
+};
 
 export function placeOrder(
   token: string,
@@ -44,6 +51,11 @@ export function getSession(token: string) {
 
 export function requestService(token: string, type: "waiter" | "bill", location?: PhoneLocation) {
   return call<{ type: string; status: string }>(token, "requests", { method: "POST", body: JSON.stringify({ type, location }) });
+}
+
+/** Stars after paying. visit_ref proves this phone was at the table during the paid visit. */
+export function sendFeedback(token: string, payload: { visit_ref: string; rating: number; comment?: string; language?: string }) {
+  return call<{ rating: number; review_url: string | null }>(token, "feedback", { method: "POST", body: JSON.stringify(payload) });
 }
 
 export function newKey(): string {

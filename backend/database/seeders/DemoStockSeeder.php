@@ -65,8 +65,8 @@ class DemoStockSeeder extends Seeder
             $ing[$name] = $ingredient;
         }
 
-        $item = fn (string $en) => MenuItem::query()->where('company_id', $company->id)->where('name_en', $en)->first();
-        $option = fn (string $en) => Option::query()->where('company_id', $company->id)->where('name_en', $en)->first();
+        $item = fn (string $en) => MenuItem::query()->where('company_id', $company->id)->where('name->en', $en)->first();
+        $option = fn (string $en) => Option::query()->where('company_id', $company->id)->where('name->en', $en)->first();
         $line = function (?MenuItem $menuItem, ?Option $opt, string $ingredient, string $qty) use ($ing, $company) {
             RecipeLine::query()->create([
                 'company_id' => $company->id, 'menu_item_id' => $menuItem?->id, 'option_id' => $opt?->id,

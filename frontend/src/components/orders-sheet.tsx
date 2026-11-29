@@ -106,7 +106,14 @@ export default function OrdersSheet({
               )}
 
               <ul className="mt-4 flex flex-col gap-1 text-sm">
-                {order.items.map((item, i) => (
+                {order.items.map((item, i) =>
+                  item.kind === "part" ? (
+                    // A part of the set above: indented, its price is in the set.
+                    <li key={i} className="pl-6 text-[var(--muted)]">
+                      ↳ {pick(item.name, lang)}
+                      {item.options.length > 0 && <span> · {item.options.map((o) => pick(o, lang)).join(", ")}</span>}
+                    </li>
+                  ) : (
                   <li key={i} className="flex justify-between gap-3">
                     <span className="min-w-0">
                       <span className="font-semibold">{item.quantity}×</span> {pick(item.name, lang)}
@@ -114,7 +121,8 @@ export default function OrdersSheet({
                     </span>
                     <span className="shrink-0 tabular-nums">{formatMoney(item.line_total, currency)}</span>
                   </li>
-                ))}
+                  ),
+                )}
               </ul>
             </li>
           );

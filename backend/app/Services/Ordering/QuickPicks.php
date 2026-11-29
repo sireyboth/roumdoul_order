@@ -71,6 +71,8 @@ class QuickPicks
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($from, fn ($query) => $query->whereDate('orders.business_date', '>=', $from))
             ->whereNotNull('order_items.menu_item_id')
+            // Parts of a set were not chosen on their own; sets need their parts picked (the screen skips them).
+            ->whereNull('order_items.parent_id')
             ->groupBy('order_items.menu_item_id', 'order_items.options')
             ->selectRaw('order_items.menu_item_id, order_items.options, SUM(order_items.quantity) as sold')
             ->toBase()

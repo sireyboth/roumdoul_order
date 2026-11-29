@@ -2,6 +2,7 @@
 
 namespace App\Services\Ordering;
 
+use App\Enums\Feature;
 use App\Enums\OrderStatus;
 use App\Enums\Station;
 use App\Models\Branch;
@@ -31,7 +32,7 @@ class OrderPlacer
     public const MAX_QUANTITY = 50;
 
     /**
-     * @param  array<int, array{menu_item_id:int, quantity:int, option_ids?:array<int>, note?:string|null}>  $lines
+     * @param  array<int, array{menu_item_id:int, quantity:int, option_ids?:array<int>, parts?:array<int, array{choice_id:int, option_ids?:array<int>}>, note?:string|null}>  $lines
      */
     public function place(
         DiningTable $table,
@@ -78,8 +79,10 @@ class OrderPlacer
                 // Lines whose screen this branch doesn't use (or "No preparation" items) skip the
                 // screens. With nothing left for a screen, the order is finished right away and goes
                 // straight to the cashier's bill.
-                $priced = $priced->map(fn (array $line) => ['station' => $branch->screenFor(Station::from($line['station']))->value] + $line);
-                $skipsScreens = $priced->every(fn (array $line) => $line['station'] === Station::Counter->value);
+                $screen = fn (array $line) => ['station' => $branch->screenFor(Station::from($line['station']))->value] + $line;
+                $priced = $priced->map(fn (array $line) => $screen($line) + (isset($line['_parts']) ? ['_parts' => array_map($screen, $line['_parts'])] : []));
+                $skipsScreens = $priced->every(fn (array $line) => $line['station'] === Station::Counter->value
+                    && collect($line['_parts'] ?? [])->every(fn (array $part) => $part['station'] === Station::Counter->value));
 
                 $order = Order::query()->create([
                     'company_id' => $company->id,
@@ -101,7 +104,13 @@ class OrderPlacer
                 ]);
 
                 foreach ($priced as $line) {
-                    $order->items()->create($line + ['company_id' => $company->id]);
+                    $parts = $line['_parts'] ?? [];
+                    unset($line['_parts']);
+                    $row = $order->items()->create($line + ['company_id' => $company->id]);
+                    // A set's parts right after it: their own screen and recipe, price 0.
+                    foreach ($parts as $part) {
+                        $order->items()->create($part + ['company_id' => $company->id, 'parent_id' => $row->id]);
+                    }
                 }
 
                 // Recipes come out of stock now (same transaction: all or nothing).
@@ -163,22 +172,41 @@ class OrderPlacer
             ->where('company_id', $company->id)
             ->forBranch($branch->id) // another branch's own item is not on this menu
             ->whereIn('id', $itemIds)
-            ->with(['optionGroups.options'])
+            ->with(['optionGroups.options', 'comboSteps.choices'])
             ->get()
             ->keyBy('id');
 
+        // Sets: their parts are normal items of this branch's menu, loaded the same way.
+        $partIds = $items->filter->isCombo()
+            ->flatMap(fn (MenuItem $set) => $set->comboSteps->flatMap->choices->pluck('menu_item_id'))
+            ->map(fn ($id) => (int) $id)
+            ->diff($items->keys())
+            ->unique();
+        if ($partIds->isNotEmpty()) {
+            $items = $items->union(MenuItem::query()
+                ->where('company_id', $company->id)
+                ->forBranch($branch->id)
+                ->whereIn('id', $partIds)
+                ->with('optionGroups.options')
+                ->get()
+                ->keyBy('id'));
+        }
+
         $settings = BranchMenuItem::query()
             ->where('branch_id', $branch->id)
-            ->whereIn('menu_item_id', $itemIds)
+            ->whereIn('menu_item_id', $items->keys())
             ->get()
             ->keyBy('menu_item_id');
 
-        return collect($lines)->values()->map(function (array $line, int $index) use ($items, $settings) {
+        $combos = $company->hasFeature(Feature::Combos);
+
+        return collect($lines)->values()->map(function (array $line, int $index) use ($items, $itemIds, $settings, $combos) {
             $key = "items.$index";
             $item = $items->get((int) ($line['menu_item_id'] ?? 0));
             $setting = $settings->get((int) ($line['menu_item_id'] ?? 0));
 
-            if (! $item || ! $item->is_active || ($setting && ! $setting->is_available)) {
+            // Only what the guest could order from the menu. A set without the plan feature is "not on the menu".
+            if (! $item || ! $itemIds->contains($item->id) || ! $item->is_active || ($setting && ! $setting->is_available) || ($item->isCombo() && ! $combos)) {
                 throw ValidationException::withMessages([$key => 'This item is not on the menu any more. Please refresh the menu.']);
             }
 
@@ -191,52 +219,125 @@ class OrderPlacer
                 throw ValidationException::withMessages([$key => 'Please choose a quantity between 1 and '.self::MAX_QUANTITY.'.']);
             }
 
-            $chosenIds = collect($line['option_ids'] ?? [])->map(fn ($id) => (int) $id)->unique();
-            $chosen = collect();
+            $note = filled($line['note'] ?? null) ? mb_substr(trim($line['note']), 0, 120) : null;
 
-            foreach ($item->optionGroups as $group) {
-                $available = $group->options->where('is_active', true)->keyBy('id');
-                $picked = $chosenIds->filter(fn ($id) => $available->has($id));
-
-                if ($picked->count() < $group->min_select || $picked->count() > $group->max_select) {
-                    throw ValidationException::withMessages([
-                        $key => $group->min_select === $group->max_select
-                            ? "Please choose {$group->min_select} for {$group->name_en}."
-                            : "Please choose {$group->min_select} to {$group->max_select} for {$group->name_en}.",
-                    ]);
-                }
-
-                foreach ($picked as $id) {
-                    $option = $available->get($id);
-                    $chosen->push([
-                        'id' => $option->id,
-                        'group_en' => $group->name_en,
-                        'group_km' => $group->name_km,
-                        'name_en' => $option->name_en,
-                        'name_km' => $option->name_km,
-                        'price_delta' => $option->price_delta,
-                    ]);
-                }
+            if ($item->isCombo()) {
+                return $this->priceSet($item, $setting, $line, $quantity, $note, $items, $settings, $key);
             }
 
-            // Any option id not belonging to this item's groups is a stale or tampered request.
-            if ($chosen->count() !== $chosenIds->count()) {
-                throw ValidationException::withMessages([$key => 'Some choices are no longer available. Please choose again.']);
-            }
-
+            $chosen = $this->chooseOptions($item, $line['option_ids'] ?? [], $key);
             $unitPrice = ($setting?->price ?? $item->price) + (int) $chosen->sum('price_delta');
 
-            return [
-                'menu_item_id' => $item->id,
-                'name_km' => $item->name_km,
-                'name_en' => $item->name_en,
-                'station' => $item->station->value,
-                'unit_price' => max(0, $unitPrice),
-                'quantity' => $quantity,
-                'line_total' => max(0, $unitPrice) * $quantity,
-                'options' => $chosen->values()->all() ?: null,
-                'note' => filled($line['note'] ?? null) ? mb_substr(trim($line['note']), 0, 120) : null,
-            ];
+            return $this->row($item, $chosen, max(0, $unitPrice), $quantity, $note);
         });
+    }
+
+    /**
+     * A set: one priced row (set price + extra charges + the parts' option prices) and a
+     * $0 row per chosen part, kept in "_parts" until they are saved under it.
+     *
+     * @return array<string, mixed>
+     */
+    private function priceSet(MenuItem $set, ?BranchMenuItem $setting, array $line, int $quantity, ?string $note, Collection $items, Collection $settings, string $key): array
+    {
+        $picked = collect($line['parts'] ?? [])->keyBy(fn ($p) => (int) ($p['choice_id'] ?? 0));
+        $parts = [];
+        $extra = 0;
+
+        foreach ($set->comboSteps as $step) {
+            $choices = $step->choices->keyBy('id');
+            $mine = $picked->keys()->filter(fn ($id) => $choices->has($id));
+
+            if ($mine->count() !== 1) {
+                throw ValidationException::withMessages([$key => "Please choose one for \"{$step->name_en}\" in {$set->name_en}."]);
+            }
+
+            $choice = $choices->get($mine->first());
+            $part = $items->get($choice->menu_item_id);
+            $partSetting = $settings->get($choice->menu_item_id);
+
+            if (! $part || $part->isCombo() || ! $part->is_active || ($partSetting && ! $partSetting->is_available)) {
+                throw ValidationException::withMessages([$key => 'A choice in this set is not on the menu any more. Please choose again.']);
+            }
+            if ($partSetting?->isSoldOut()) {
+                throw ValidationException::withMessages([$key => "{$part->name_en} is sold out. Please choose something else in {$set->name_en}."]);
+            }
+
+            $chosen = $this->chooseOptions($part, $picked->get($choice->id)['option_ids'] ?? [], $key);
+            $extra += $choice->extra_price + (int) $chosen->sum('price_delta');
+            $parts[] = $this->row($part, $chosen, 0, $quantity, null);
+        }
+
+        // A part for a step this set doesn't have is a stale or tampered request.
+        if ($picked->count() !== count($parts)) {
+            throw ValidationException::withMessages([$key => 'Some choices are no longer available. Please choose again.']);
+        }
+
+        $unitPrice = max(0, ($setting?->price ?? $set->price) + $extra);
+
+        // The set itself needs no screen: each part goes to its own (kitchen, bar...).
+        return ['station' => Station::Counter->value, '_parts' => $parts] + $this->row($set, collect(), $unitPrice, $quantity, $note);
+    }
+
+    /**
+     * The options picked for one item, checked against its groups (min / max, active).
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function chooseOptions(MenuItem $item, array $optionIds, string $key): Collection
+    {
+        $chosenIds = collect($optionIds)->map(fn ($id) => (int) $id)->unique();
+        $chosen = collect();
+
+        foreach ($item->optionGroups as $group) {
+            $available = $group->options->where('is_active', true)->keyBy('id');
+            $picked = $chosenIds->filter(fn ($id) => $available->has($id));
+
+            if ($picked->count() < $group->min_select || $picked->count() > $group->max_select) {
+                throw ValidationException::withMessages([
+                    $key => $group->min_select === $group->max_select
+                        ? "Please choose {$group->min_select} for {$group->name_en}."
+                        : "Please choose {$group->min_select} to {$group->max_select} for {$group->name_en}.",
+                ]);
+            }
+
+            foreach ($picked as $id) {
+                $option = $available->get($id);
+                $chosen->push([
+                    'id' => $option->id,
+                    'group_en' => $group->name_en,
+                    'group_km' => $group->name_km,
+                    'name_en' => $option->name_en,
+                    'name_km' => $option->name_km,
+                    // Every language, so the guest sees the choice in theirs.
+                    'names' => $option->name,
+                    'price_delta' => $option->price_delta,
+                ]);
+            }
+        }
+
+        // Any option id not belonging to this item's groups is a stale or tampered request.
+        if ($chosen->count() !== $chosenIds->count()) {
+            throw ValidationException::withMessages([$key => 'Some choices are no longer available. Please choose again.']);
+        }
+
+        return $chosen;
+    }
+
+    /** @return array<string, mixed> one order_items row (names copied: the menu may change later) */
+    private function row(MenuItem $item, Collection $chosen, int $unitPrice, int $quantity, ?string $note): array
+    {
+        return [
+            'menu_item_id' => $item->id,
+            'name_km' => $item->name_km,
+            'name_en' => $item->name_en,
+            'names' => $item->name,
+            'station' => $item->station->value,
+            'unit_price' => $unitPrice,
+            'quantity' => $quantity,
+            'line_total' => $unitPrice * $quantity,
+            'options' => $chosen->values()->all() ?: null,
+            'note' => $note,
+        ];
     }
 }

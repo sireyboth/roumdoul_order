@@ -5,6 +5,7 @@ namespace App\Services\Ordering;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ServiceRequest;
+use App\Support\MenuLanguages;
 
 /** JSON shapes for orders, shared by the customer and staff APIs. */
 class OrderPresenter
@@ -21,7 +22,7 @@ class OrderPresenter
             'note' => $order->note,
             'placed_at' => $order->created_at?->toIso8601String(),
             'ready_at' => $order->ready_at?->toIso8601String(),
-            'items' => $order->items->map(fn (OrderItem $item) => self::item($item, $forStaff))->values()->all(),
+            'items' => self::items($order->items, $forStaff),
         ];
 
         if ($forStaff) {
@@ -46,17 +47,58 @@ class OrderPresenter
         return $data;
     }
 
+    /**
+     * Lines in order, each with its kind: "item", "set" (a set menu, carries the price) or
+     * "part" (a chosen part of the set just above it, price 0, with `set` = the set's name).
+     *
+     * @param  iterable<OrderItem>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    public static function items(iterable $items, bool $forStaff = false): array
+    {
+        $items = collect($items)->sortBy('id')->values();
+        $byId = $items->keyBy('id');
+        $sets = $items->pluck('parent_id')->filter()->flip();
+
+        return $items->map(function (OrderItem $item) use ($byId, $sets, $forStaff) {
+            $data = self::item($item, $forStaff);
+            $parent = $item->parent_id ? $byId->get($item->parent_id) : null;
+            $data['kind'] = match (true) {
+                $item->parent_id !== null => 'part',
+                $sets->has($item->id) => 'set',
+                default => 'item',
+            };
+            if ($parent) {
+                $data['set'] = self::names($parent->names, $parent->name_km, $parent->name_en);
+            }
+
+            return $data;
+        })->all();
+    }
+
     /** @return array<string, mixed> */
     public static function item(OrderItem $item, bool $forStaff = false): array
     {
         return [
-            'name' => ['km' => $item->name_km, 'en' => $item->name_en],
+            'kind' => $item->parent_id ? 'part' : 'item',
+            'name' => self::names($item->names, $item->name_km, $item->name_en),
             'quantity' => $item->quantity,
             'unit_price' => $item->unit_price,
             'line_total' => $item->line_total,
-            'options' => collect($item->options ?? [])->map(fn ($o) => ['km' => $o['name_km'], 'en' => $o['name_en']])->all(),
+            'options' => collect($item->options ?? [])->map(fn ($o) => self::names($o['names'] ?? null, $o['name_km'], $o['name_en']))->all(),
             'note' => $item->note,
         ] + ($forStaff ? ['station' => $item->station, 'menu_item_id' => $item->menu_item_id] : []);
+    }
+
+    /**
+     * Every language of an order line. Orders from before menus had more languages only
+     * stored Khmer and English.
+     *
+     * @return array<string, string|null>
+     */
+    private static function names(?array $snapshot, ?string $km, ?string $en): array
+    {
+        return MenuLanguages::all(($snapshot ?: []) + array_filter(['km' => $km, 'en' => $en]));
     }
 
     /** @return array<string, mixed> */

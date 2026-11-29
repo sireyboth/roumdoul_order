@@ -103,7 +103,7 @@ export default function NewOrderPane({
         body: {
           idempotency_key: pendingKey.current,
           note: note.trim() || undefined,
-          items: cart.map((l) => ({ menu_item_id: l.itemId, quantity: l.quantity, option_ids: l.optionIds, note: l.note || undefined })),
+          items: cart.map((l) => ({ menu_item_id: l.itemId, quantity: l.quantity, option_ids: l.optionIds, parts: l.parts, note: l.note || undefined })),
         },
       });
       pendingKey.current = null;

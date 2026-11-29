@@ -32,7 +32,8 @@ class TelegramNotifier
 
         foreach ($order->items as $item) {
             $options = collect($item->options ?? [])->pluck('name_en')->implode(', ');
-            $lines[] = "{$item->quantity} × {$esc($item->name_en)}".($options ? " ({$esc($options)})" : '');
+            // A part of a set: under the set, without its own count.
+            $lines[] = ($item->parent_id ? '   ↳ ' : "{$item->quantity} × ").$esc($item->name_en).($options ? " ({$esc($options)})" : '');
             if ($item->note) {
                 $lines[] = '   📝 '.$esc($item->note);
             }

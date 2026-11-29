@@ -110,7 +110,7 @@ final class IngredientEditor
     {
         $lines = RecipeLine::query()
             ->where(fn ($q) => $q->where('ingredient_id', $ingredient->id)->orWhere('replaces_ingredient_id', $ingredient->id))
-            ->with(['menuItem:id,name_en', 'option:id,name_en'])
+            ->with(['menuItem:id,name', 'option:id,name'])
             ->get();
 
         // Lines of a deleted menu item can't be ordered any more, so they don't count.

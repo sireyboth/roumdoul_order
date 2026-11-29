@@ -8,6 +8,9 @@ export type StaffBranch = { id: number; name: string; company: string; currency:
 export type StaffSession = { token: string; user: { id: number; name: string }; branches: StaffBranch[] };
 
 export type BoardItem = {
+  /** "set" carries the price; each "part" (price 0) belongs to the set just above it, `set` = its name. */
+  kind?: "item" | "set" | "part";
+  set?: Names;
   name: Names;
   quantity: number;
   unit_price: number;

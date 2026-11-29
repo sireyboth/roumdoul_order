@@ -65,7 +65,7 @@ class BackOfficeFormsTest extends TestCase
         Livewire::test(ListMenuItems::class)->mountAction('create')->assertActionMounted('create');
         Livewire::test(ListMenuItems::class)
             ->mountTableAction('edit', $item)
-            ->assertTableActionDataSet(['name_en' => $item->name_en]);
+            ->assertTableActionDataSet(['name.en' => $item->name_en]);
         Livewire::test(ListBranches::class)->mountAction('create')->assertActionMounted('create');
         Livewire::test(ListBranches::class)
             ->mountTableAction('edit', $branch)
@@ -79,12 +79,12 @@ class BackOfficeFormsTest extends TestCase
     public function test_owner_creates_a_menu_item_with_options_and_price_in_dollars(): void
     {
         $category = $this->company->categories()->firstOrFail();
-        $size = OptionGroup::query()->where('name_en', 'Size')->firstOrFail();
+        $size = OptionGroup::query()->where('name->en', 'Size')->firstOrFail();
 
         Livewire::test(ListMenuItems::class)
             ->callAction('create', [
-                'name_km' => 'កាពូឈីណូ',
-                'name_en' => 'Cappuccino',
+                'name.km' => 'កាពូឈីណូ',
+                'name.en' => 'Cappuccino',
                 'category_id' => $category->id,
                 'price' => '2.75',
                 'station' => 'bar',
@@ -92,7 +92,7 @@ class BackOfficeFormsTest extends TestCase
             ])
             ->assertHasNoActionErrors();
 
-        $item = MenuItem::query()->where('name_en', 'Cappuccino')->firstOrFail();
+        $item = MenuItem::query()->where('name->en', 'Cappuccino')->firstOrFail();
         $this->assertSame(275, $item->price);
         $this->assertSame($this->company->id, $item->company_id);
         $this->assertSame([$size->id], $item->optionGroups->pluck('id')->all());
@@ -111,24 +111,24 @@ class BackOfficeFormsTest extends TestCase
     public function test_category_and_option_group_modals_work(): void
     {
         Livewire::test(ListCategories::class)
-            ->callAction('create', ['name_km' => 'នំ', 'name_en' => 'Cakes'])
+            ->callAction('create', ['name.km' => 'នំ', 'name.en' => 'Cakes'])
             ->assertHasNoActionErrors();
-        $this->assertTrue(Category::query()->where('name_en', 'Cakes')->where('company_id', $this->company->id)->exists());
+        $this->assertTrue(Category::query()->where('name->en', 'Cakes')->where('company_id', $this->company->id)->exists());
 
         Livewire::test(ListOptionGroups::class)
             ->callAction('create', [
-                'name_km' => 'ទឹកដោះគោ',
-                'name_en' => 'Milk',
+                'name.km' => 'ទឹកដោះគោ',
+                'name.en' => 'Milk',
                 'min_select' => 1,
                 'max_select' => 1,
                 'options' => [
-                    ['name_km' => 'ទឹកដោះគោស្រស់', 'name_en' => 'Fresh milk', 'price_delta' => '0', 'is_default' => true, 'is_active' => true],
-                    ['name_km' => 'ទឹកដោះគោអូត', 'name_en' => 'Oat milk', 'price_delta' => '0.60', 'is_default' => false, 'is_active' => true],
+                    ['name' => ['km' => 'ទឹកដោះគោស្រស់', 'en' => 'Fresh milk'], 'price_delta' => '0', 'is_default' => true, 'is_active' => true],
+                    ['name' => ['km' => 'ទឹកដោះគោអូត', 'en' => 'Oat milk'], 'price_delta' => '0.60', 'is_default' => false, 'is_active' => true],
                 ],
             ])
             ->assertHasNoActionErrors();
 
-        $group = OptionGroup::query()->where('name_en', 'Milk')->firstOrFail();
+        $group = OptionGroup::query()->where('name->en', 'Milk')->firstOrFail();
         $this->assertSame([0, 60], $group->options->pluck('price_delta')->all());
         $this->assertSame([$this->company->id], $group->options->pluck('company_id')->unique()->values()->all());
     }
@@ -273,9 +273,9 @@ class BackOfficeFormsTest extends TestCase
 
     public function test_menu_item_suggestions_are_saved_in_order_and_bump_the_menu(): void
     {
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->firstOrFail();
-        $noodles = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->firstOrFail();
+        $noodles = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         $version = $this->company->fresh()->menu_version;
 
         Livewire::test(ListMenuItems::class)
@@ -294,8 +294,8 @@ class BackOfficeFormsTest extends TestCase
         // A new item can get suggestions straight away.
         Livewire::test(ListMenuItems::class)
             ->callAction('create', [
-                'name_km' => 'នំខេក',
-                'name_en' => 'Cake',
+                'name.km' => 'នំខេក',
+                'name.en' => 'Cake',
                 'category_id' => $this->company->categories()->value('id'),
                 'price' => '1.50',
                 'station' => 'kitchen',
@@ -303,7 +303,7 @@ class BackOfficeFormsTest extends TestCase
             ])
             ->assertHasNoActionErrors();
 
-        $this->assertSame([$latte->id], MenuItem::query()->where('name_en', 'Cake')->firstOrFail()->suggestions->pluck('id')->all());
+        $this->assertSame([$latte->id], MenuItem::query()->where('name->en', 'Cake')->firstOrFail()->suggestions->pluck('id')->all());
     }
 
     public function test_menu_item_suggestions_from_another_restaurant_cannot_be_chosen(): void
@@ -316,7 +316,7 @@ class BackOfficeFormsTest extends TestCase
         ]);
         Filament::setTenant($this->company);
 
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
 
         Livewire::test(ListMenuItems::class)
             ->callTableAction('edit', $latte, ['suggestions' => [$foreign->id]]);
@@ -356,7 +356,7 @@ class BackOfficeFormsTest extends TestCase
             ->mountAction('create')
             ->assertMountedActionModalSee('Whole company: every branch can use this item');
         Livewire::test(ListMenuItems::class)
-            ->callTableAction('edit', $companyItem, ['name_en' => 'Renamed'])
+            ->callTableAction('edit', $companyItem, ['name.en' => 'Renamed'])
             ->assertHasNoTableActionErrors();
         $this->assertSame('Renamed', $companyItem->fresh()->name_en);
         $this->assertNull($companyItem->fresh()->branch_id);

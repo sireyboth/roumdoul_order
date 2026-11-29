@@ -2,7 +2,6 @@
 
 namespace App\Filament\App\Resources\Orders;
 
-use Filament\Support\Facades\FilamentTimezone;
 use App\Enums\OrderStatus;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Models\Order;
@@ -18,6 +17,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
+use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -154,7 +154,14 @@ class OrderResource extends Resource
             ],
             'cancelReason' => $record->cancel_reason,
             'note' => $record->note,
-            'items' => $record->items->map(fn ($item) => [
+            'items' => $record->items->sortBy('id')->map(fn ($item) => $item->parent_id ? [
+                // A part of the set above: indented, no price of its own.
+                ['text' => '↳ '.$item->name_km, 'sub' => $item->name_en.' · in the set'],
+                ['text' => collect($item->options ?? [])->pluck('name_en')->filter()->implode(', ') ?: '—', 'tone' => empty($item->options) ? 'muted' : null],
+                ['text' => '× '.$item->quantity, 'tone' => 'muted'],
+                ['text' => '—', 'tone' => 'muted'],
+                ['text' => '—', 'tone' => 'muted'],
+            ] : [
                 ['text' => $item->name_km, 'sub' => $item->name_en, 'strong' => true],
                 [
                     'text' => collect($item->options ?? [])->pluck('name_en')->filter()->implode(', ') ?: '—',
@@ -164,8 +171,8 @@ class OrderResource extends Resource
                 '× '.$item->quantity,
                 ['text' => $money((int) $item->unit_price), 'tone' => 'muted'],
                 ['text' => $money((int) $item->line_total), 'strong' => true],
-            ])->all(),
-            'itemsFoot' => ['Subtotal', '', '× '.$record->items->sum('quantity'), '', $money((int) $record->subtotal)],
+            ])->values()->all(),
+            'itemsFoot' => ['Subtotal', '', '× '.$record->items->whereNull('parent_id')->sum('quantity'), '', $money((int) $record->subtotal)],
         ];
     }
 

@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\MenuItems;
 
 use App\Enums\Feature;
 use App\Enums\Station;
+use App\Filament\App\MenuNameFields;
 use App\Filament\App\MenuOwnerFields;
 use App\Filament\App\Resources\MenuItems\Pages\ListMenuItems;
 use App\Filament\App\Stock\RecipeFields;
@@ -27,10 +28,11 @@ use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Group;
@@ -64,6 +66,12 @@ class MenuItemResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name_en';
 
+    /** @return list<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return [...MenuNameFields::globalSearchAttributes(), 'sku'];
+    }
+
     public static function form(Schema $schema): Schema
     {
         $currency = Tenant::currency();
@@ -83,11 +91,24 @@ class MenuItemResource extends Resource
                                 ->columns(['default' => 1, 'sm' => 2])
                                 ->schema([
                                     Group::make([MenuOwnerFields::belongsTo('item')])->columnSpanFull(),
-                                    TextInput::make('name_km')->label('Name (Khmer)')->required()->maxLength(120),
-                                    TextInput::make('name_en')->label('Name (English)')->required()->maxLength(120),
+                                    ToggleButtons::make('type')
+                                        ->label('This is')
+                                        ->options([MenuItem::SINGLE => 'One item', MenuItem::COMBO => 'A set menu'])
+                                        ->icons([MenuItem::SINGLE => Heroicon::OutlinedCube, MenuItem::COMBO => Heroicon::OutlinedSquares2x2])
+                                        ->default(MenuItem::SINGLE)
+                                        ->inline()
+                                        ->live()
+                                        // Sets are a plan feature: without it only "One item" can be picked.
+                                        ->disableOptionWhen(fn (string $value) => $value === MenuItem::COMBO && ! FeatureGate::allows(Feature::Combos))
+                                        ->helperText(fn (Get $get) => $get('type') === MenuItem::COMBO
+                                            ? 'One price for a few items the guest picks, e.g. any coffee + any pastry. Add the steps in the "Set" tab.'
+                                            : (FeatureGate::allows(Feature::Combos) ? null : 'Set menus: '.FeatureGate::hint(Feature::Combos)))
+                                        ->columnSpanFull(),
+                                    MenuNameFields::name(placeholders: ['km' => 'កាហ្វេទឹកដោះគោ', 'en' => 'Iced latte', 'zh' => '冰拿铁']),
                                     Select::make('category_id')
                                         ->label('Category')
-                                        ->relationship('category', 'name_en', fn (Builder $query, Get $get) => self::sameOwner($query, $get('branch_id'))->orderBy('sort_order'))
+                                        ->relationship('category', 'name', fn (Builder $query, Get $get) => self::sameOwner($query, $get('branch_id'))->orderBy('sort_order'))
+                                        ->getOptionLabelFromRecordUsing(fn (Model $record) => MenuNameFields::label($record))
                                         ->required()
                                         ->preload(),
                                     TextInput::make('price')
@@ -99,8 +120,7 @@ class MenuItemResource extends Resource
                                         ->required()
                                         ->formatStateUsing(fn ($state) => Money::fromMinor($state, $currency))
                                         ->dehydrateStateUsing(fn ($state) => Money::toMinor($state, $currency)),
-                                    Textarea::make('description_km')->label('Description (Khmer)')->rows(2),
-                                    Textarea::make('description_en')->label('Description (English)')->rows(2),
+                                    MenuNameFields::description(),
                                 ]),
                             Group::make()
                                 ->schema([
@@ -118,6 +138,8 @@ class MenuItemResource extends Resource
                         ->columns(['default' => 1, 'sm' => 2])
                         ->schema([
                             Select::make('station')
+                                // A set has no ticket of its own: each part goes to its own screen.
+                                ->hidden(fn (Get $get) => $get('type') === MenuItem::COMBO)
                                 ->label('Ticket goes to')
                                 ->options(Station::class)
                                 ->default(Station::Kitchen)
@@ -125,17 +147,70 @@ class MenuItemResource extends Resource
                                 ->required(),
                             Toggle::make('is_active')->label('Show on menu')->default(true),
                             self::soldAtField(),
-                            TextInput::make('name_zh')->label('Name (Chinese)')->maxLength(120),
                             TextInput::make('sku')->label('SKU / code')->maxLength(40),
+                        ]),
+                    Tab::make('Set')
+                        ->icon(Heroicon::OutlinedSquares2x2)
+                        ->visible(fn (Get $get) => $get('type') === MenuItem::COMBO)
+                        ->schema([
+                            Locked::callout(Feature::Combos),
+                            Text::make('Each step is one pick, e.g. "Pick a drink" then "Pick a pastry". The guest picks one item per step, with its own choices (size, sugar...). Extra price = added to the set price for that pick.')->color('gray'),
+                            Repeater::make('comboSteps')
+                                ->relationship()
+                                ->orderColumn('sort_order')
+                                ->label('Steps')
+                                ->addActionLabel('Add step')
+                                ->minItems(1)
+                                ->required(fn (Get $get) => $get('type') === MenuItem::COMBO)
+                                ->collapsible()
+                                ->itemLabel(fn (array $state) => collect($state['name'] ?? [])->filter()->first() ?: 'New step')
+                                ->mutateRelationshipDataBeforeCreateUsing(fn (array $data) => [...$data, 'company_id' => Tenant::id()])
+                                ->schema([
+                                    MenuNameFields::name(label: 'Step', maxLength: 80, placeholders: ['km' => 'ជ្រើសភេសជ្ជៈ', 'en' => 'Pick a drink', 'zh' => '选择饮品']),
+                                    Repeater::make('choices')
+                                        ->relationship()
+                                        ->orderColumn('sort_order')
+                                        ->label('Guest picks one of')
+                                        ->addActionLabel('Add choice')
+                                        ->minItems(1)
+                                        ->grid(['default' => 1, 'lg' => 2])
+                                        ->columns(['default' => 1, 'sm' => 3])
+                                        ->mutateRelationshipDataBeforeCreateUsing(fn (array $data) => [...$data, 'company_id' => Tenant::id()])
+                                        ->schema([
+                                            Select::make('menu_item_id')
+                                                ->label('Item')
+                                                ->options(fn (Get $get, ?Model $record) => MenuNameFields::options(
+                                                    self::sameOwner(MenuItem::query(), $get('../../../../branch_id'))
+                                                        ->where('type', MenuItem::SINGLE)
+                                                        ->orderBy('sort_order'),
+                                                ))
+                                                ->searchable()
+                                                ->required()
+                                                ->distinct()
+                                                ->columnSpan(['sm' => 2]),
+                                            TextInput::make('extra_price')
+                                                ->label('Extra price')
+                                                ->prefix($currency === 'KHR' ? '៛' : '$')
+                                                ->numeric()
+                                                ->minValue(0)
+                                                ->default(0)
+                                                ->step($currency === 'KHR' ? 100 : 0.01)
+                                                ->formatStateUsing(fn ($state) => Money::fromMinor($state, $currency))
+                                                ->dehydrateStateUsing(fn ($state) => Money::toMinor($state, $currency) ?? 0),
+                                        ]),
+                                ]),
                         ]),
                     Tab::make('Options & suggestions')
                         ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                         ->schema([
-                            Text::make('Choices the customer makes, like size or sugar level. Create them under Menu > Option groups.')->color('gray'),
+                            Text::make('Choices the customer makes, like size or sugar level. Create them under Menu > Option groups.')->color('gray')
+                                ->hidden(fn (Get $get) => $get('type') === MenuItem::COMBO),
                             Select::make('optionGroups')
+                                ->hidden(fn (Get $get) => $get('type') === MenuItem::COMBO)
                                 ->label('Option groups')
                                 ->multiple()
-                                ->relationship('optionGroups', 'name_en', fn (Builder $query, Get $get) => self::sameOwner($query, $get('branch_id')))
+                                ->relationship('optionGroups', 'name', fn (Builder $query, Get $get) => self::sameOwner($query, $get('branch_id'))->orderBy('option_groups.sort_order'))
+                                ->getOptionLabelFromRecordUsing(fn (Model $record) => MenuNameFields::label($record))
                                 ->preload(),
                             Locked::callout(Feature::Upsell),
                             Group::make()
@@ -148,11 +223,12 @@ class MenuItemResource extends Resource
                                         ->maxItems(3)
                                         ->relationship(
                                             'suggestions',
-                                            'name_en',
+                                            'name',
                                             fn (Builder $query, ?Model $record, Get $get) => self::sameOwner($query, $get('branch_id'))
                                                 ->when($record, fn (Builder $q) => $q->whereKeyNot($record->getKey()))
                                                 ->orderBy('menu_items.sort_order'),
                                         )
+                                        ->getOptionLabelFromRecordUsing(fn (Model $record) => MenuNameFields::label($record))
                                         ->saveRelationshipsUsing(function (Model $record, $state) {
                                             $ids = collect($state ?? [])->map(fn ($id) => (int) $id)->unique()->values();
                                             // Only items of this restaurant, never the item itself.
@@ -173,6 +249,8 @@ class MenuItemResource extends Resource
                                 ]),
                         ]),
                     Tab::make('Recipe')
+                        // A set uses no stock itself: each part takes its own recipe.
+                        ->visible(fn (Get $get) => $get('type') !== MenuItem::COMBO)
                         ->icon(Heroicon::OutlinedBeaker)
                         ->schema([RecipeFields::menuItemSection()]),
                 ]),
@@ -196,20 +274,25 @@ class MenuItemResource extends Resource
                 TextColumn::make('name_km')
                     ->label('Item')
                     ->description(fn (MenuItem $record) => $record->name_en)
-                    ->searchable(['name_km', 'name_en', 'sku'])
+                    ->searchable(query: fn (Builder $query, string $search) => MenuNameFields::search($query, $search)->orWhere('sku', 'like', "%{$search}%"))
                     ->weight('bold'),
                 TextColumn::make('category.name_en')->label('Category')->visibleFrom('md'),
                 MenuOwnerFields::column(),
                 TextColumn::make('price')
                     ->formatStateUsing(fn ($state) => Money::format($state, $currency))
                     ->sortable(),
-                TextColumn::make('station')->badge()->visibleFrom('lg'),
+                TextColumn::make('station')
+                    ->badge()
+                    ->state(fn (MenuItem $record) => $record->isCombo() ? 'Set menu' : $record->station)
+                    ->color(fn (MenuItem $record) => $record->isCombo() ? 'warning' : 'gray')
+                    ->visibleFrom('lg'),
                 ToggleColumn::make('is_active')->label('Shown')
                     ->disabled(fn (MenuItem $record) => ! MenuAccess::canChange($record)),
             ])
             ->filters([
                 SelectFilter::make('category')
-                    ->relationship('category', 'name_en', fn (Builder $query) => MenuAccess::visible(TenantScope::apply($query))),
+                    ->relationship('category', 'name', fn (Builder $query) => MenuAccess::visible(TenantScope::apply($query))->orderBy('sort_order'))
+                    ->getOptionLabelFromRecordUsing(fn (Model $record) => MenuNameFields::label($record)),
                 MenuOwnerFields::filter(),
             ])
             ->recordActions([
@@ -314,7 +397,7 @@ class MenuItemResource extends Resource
                 Select::make('category_id')
                     ->label('Company category')
                     ->helperText($record->category?->isCompanyWide() ? null : '"'.$record->category?->name_en.'" belongs to one branch. Pick a company category.')
-                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->whereNull('branch_id')->orderBy('sort_order')->pluck('name_en', 'id'))
+                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->whereNull('branch_id')->orderBy('sort_order')->get()->mapWithKeys(fn (Category $c) => [$c->id => MenuNameFields::label($c)]))
                     ->default($record->category?->isCompanyWide() ? $record->category_id : null)
                     ->required(),
                 CheckboxList::make('sold_at')

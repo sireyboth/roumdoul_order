@@ -64,7 +64,7 @@ class StockTest extends TestCase
     /** @param  array<int, string>  $options  option names (English) */
     private function order(string $item, int $quantity = 1, array $options = []): Order
     {
-        $menuItem = MenuItem::query()->where('company_id', $this->company->id)->where('name_en', $item)->with('optionGroups.options')->firstOrFail();
+        $menuItem = MenuItem::query()->where('company_id', $this->company->id)->where('name->en', $item)->with('optionGroups.options')->firstOrFail();
         $ids = $menuItem->optionGroups->flatMap(function ($group) use ($options) {
             $picked = $group->options->whereIn('name_en', $options)->pluck('id');
 
@@ -122,7 +122,7 @@ class StockTest extends TestCase
     public function test_an_option_can_swap_one_ingredient_for_another(): void
     {
         $oat = Ingredient::query()->create(['company_id' => $this->company->id, 'name' => 'Oat milk', 'base_unit' => 'ml', 'is_active' => true]);
-        $foam = Option::query()->where('company_id', $this->company->id)->where('name_en', 'Milk foam')->firstOrFail();
+        $foam = Option::query()->where('company_id', $this->company->id)->where('name->en', 'Milk foam')->firstOrFail();
         // Use "Milk foam" as the swap for this test: oat milk 200 ml instead of fresh milk.
         RecipeLine::query()->where('option_id', $foam->id)->delete();
         RecipeLine::query()->create(['company_id' => $this->company->id, 'option_id' => $foam->id, 'ingredient_id' => $oat->id, 'quantity' => 200_000, 'replaces_ingredient_id' => $this->ingredient('Fresh milk')->id]);

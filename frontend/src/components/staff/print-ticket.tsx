@@ -50,6 +50,7 @@ export default function PrintTicket({ orderId, station, auto }: { orderId: numbe
                   {item.quantity} × {item.name.km || item.name.en}
                 </p>
                 {item.name.km && item.name.en && <p className="text-sm">{item.name.en}</p>}
+                {item.kind === "part" && item.set && <p className="text-xs">(Set: {item.set.en || item.set.km})</p>}
                 {item.options.length > 0 && <p className="text-sm">— {item.options.map((o) => o.km || o.en).join(", ")}</p>}
                 {item.note && <p className="mt-0.5 border border-black px-1 text-sm font-bold">Note: {item.note}</p>}
               </li>

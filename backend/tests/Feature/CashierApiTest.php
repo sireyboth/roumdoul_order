@@ -49,8 +49,8 @@ class CashierApiTest extends TestCase
     /** @return array<int, array<string, mixed>> Fried rice $3.00 + small iced latte $2.25 */
     private function lines(): array
     {
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
         $pick = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->values()->all();
 
         return [
@@ -231,9 +231,9 @@ class CashierApiTest extends TestCase
         // Nothing sold yet: no quick picks.
         $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/order-menu")->assertOk()->assertJsonCount(0, 'data.quick');
 
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
-        $noodles = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $noodles = MenuItem::query()->where('name->en', 'Khmer rice noodles')->firstOrFail();
         $ids = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->sort()->values()->all();
         $small = $ids($latte, ['Small', 'Normal sugar', 'Normal ice']);
         $large = $ids($latte, ['Large', 'Normal sugar', 'Normal ice']);

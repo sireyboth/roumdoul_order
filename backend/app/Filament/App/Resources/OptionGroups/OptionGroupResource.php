@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\OptionGroups;
 
 use App\Enums\Feature;
+use App\Filament\App\MenuNameFields;
 use App\Filament\App\MenuOwnerFields;
 use App\Filament\App\Resources\OptionGroups\Pages\ListOptionGroups;
 use App\Filament\App\Stock\RecipeFields;
@@ -44,6 +45,12 @@ class OptionGroupResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name_en';
 
+    /** @return list<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return MenuNameFields::globalSearchAttributes();
+    }
+
     /** One line for a folded choice: "50% sugar · ស្ករ ៥០% · +$0.50 · Pre-selected · Hidden". */
     private static function choiceSummary(array $state, string $currency): string
     {
@@ -57,8 +64,7 @@ class OptionGroupResource extends Resource
         };
 
         return collect([
-            $state['name_en'] ?? null,
-            $state['name_km'] ?? null,
+            ...array_values(array_filter((array) ($state['name'] ?? []), 'filled')),
             $minor ? '+'.Money::format($minor, $currency) : null,
             ! empty($state['is_default']) ? 'Pre-selected' : null,
             array_key_exists('is_active', $state) && ! $state['is_active'] ? 'Hidden' : null,
@@ -72,8 +78,7 @@ class OptionGroupResource extends Resource
         return $schema->components([
             Grid::make(2)->columnSpanFull()->schema([
                 MenuOwnerFields::belongsTo('option group')->columnSpanFull(),
-                TextInput::make('name_km')->label('Name (Khmer)')->placeholder('កម្រិតស្ករ')->required()->maxLength(80),
-                TextInput::make('name_en')->label('Name (English)')->placeholder('Sugar level')->required()->maxLength(80),
+                MenuNameFields::name(maxLength: 80, placeholders: ['km' => 'កម្រិតស្ករ', 'en' => 'Sugar level', 'zh' => '甜度']),
                 TextInput::make('min_select')
                     ->label('Customer must pick at least')
                     ->numeric()->integer()->minValue(0)->maxValue(10)->default(1)->required()
@@ -99,8 +104,7 @@ class OptionGroupResource extends Resource
                 ->itemLabel(fn (array $state) => self::choiceSummary($state, $currency))
                 ->mutateRelationshipDataBeforeCreateUsing(fn (array $data) => [...$data, 'company_id' => Tenant::id()])
                 ->schema([
-                    TextInput::make('name_km')->label('Khmer')->placeholder('ស្ករ ៥០%')->required()->maxLength(80),
-                    TextInput::make('name_en')->label('English')->placeholder('50% sugar')->required()->maxLength(80),
+                    MenuNameFields::name(label: 'Choice', maxLength: 80, placeholders: ['km' => 'ស្ករ ៥០%', 'en' => '50% sugar', 'zh' => '半糖']),
                     TextInput::make('price_delta')
                         ->label('Extra price')
                         ->prefix($currency === 'KHR' ? '៛' : '$')
@@ -131,7 +135,10 @@ class OptionGroupResource extends Resource
             ->defaultSort('sort_order')
             ->reorderable(MenuAccess::isOwner() ? 'sort_order' : null)
             ->columns([
-                TextColumn::make('name_km')->label('Group')->description(fn (OptionGroup $record) => $record->name_en)->weight('bold'),
+                TextColumn::make('name_km')->label('Group')
+                    ->description(fn (OptionGroup $record) => $record->name_en === $record->name_km ? null : $record->name_en)
+                    ->searchable(query: fn (Builder $query, string $search) => MenuNameFields::search($query, $search))
+                    ->weight('bold'),
                 TextColumn::make('rule')
                     ->label('Rule')
                     ->state(fn (OptionGroup $record) => match (true) {

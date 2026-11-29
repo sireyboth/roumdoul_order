@@ -67,7 +67,7 @@ class StockBackOfficeTest extends TestCase
 
     public function test_recipe_on_a_menu_item_is_saved_in_base_units(): void
     {
-        $item = MenuItem::query()->where('name_en', 'Hot Americano')->firstOrFail();
+        $item = MenuItem::query()->where('name->en', 'Hot Americano')->firstOrFail();
         $milk = Ingredient::query()->where('name', 'Fresh milk')->with('units')->firstOrFail();
         $bottle = $milk->units->firstWhere('name', 'bottle');
 
@@ -93,7 +93,7 @@ class StockBackOfficeTest extends TestCase
             ->callAction('importRecipes', ['file' => TemporaryUploadedFile::fake()->createWithContent('recipes.csv', $csv)])
             ->assertHasNoActionErrors();
 
-        $item = MenuItem::query()->where('name_en', 'Hot Americano')->firstOrFail();
+        $item = MenuItem::query()->where('name->en', 'Hot Americano')->firstOrFail();
         $milk = Ingredient::query()->where('name', 'Fresh milk')->firstOrFail();
         $this->assertSame(30_000, RecipeLine::query()->where('menu_item_id', $item->id)->where('ingredient_id', $milk->id)->value('quantity'));
 

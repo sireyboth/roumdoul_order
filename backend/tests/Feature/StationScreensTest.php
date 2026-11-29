@@ -49,12 +49,12 @@ class StationScreensTest extends TestCase
     /** Small iced latte (bar) + optionally fried rice (kitchen). */
     private function lines(bool $withRice = false): array
     {
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
         $ids = $latte->optionGroups->flatMap->options->whereIn('name_en', ['Small', 'Normal sugar', 'Normal ice'])->pluck('id')->values()->all();
         $lines = [['menu_item_id' => $latte->id, 'quantity' => 1, 'option_ids' => $ids]];
 
         if ($withRice) {
-            $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+            $rice = MenuItem::query()->where('name->en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
             $lines[] = ['menu_item_id' => $rice->id, 'quantity' => 1, 'option_ids' => $rice->optionGroups->flatMap->options->whereIn('name_en', ['Not spicy'])->pluck('id')->values()->all()];
         }
 
@@ -126,7 +126,7 @@ class StationScreensTest extends TestCase
 
     public function test_no_preparation_items_skip_the_screens_even_when_the_branch_uses_them(): void
     {
-        MenuItem::query()->where('name_en', 'Iced latte')->update(['station' => Station::Counter->value]);
+        MenuItem::query()->where('name->en', 'Iced latte')->update(['station' => Station::Counter->value]);
 
         $order = $this->send($this->lines());
 

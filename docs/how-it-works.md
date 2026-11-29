@@ -75,7 +75,7 @@ sequenceDiagram
 
     Cu->>N: open /t/{token}
     N->>L: GET menu (cached per menu version)
-    L-->>Cu: menu, prices, sold-out
+    L-->>Cu: menu in every language, prices, sold-out
     Cu->>N: Send order (idempotency key)
     N->>L: POST order
     Note over L: OrderPlacer (one transaction):<br/>re-check items + prices,<br/>open table visit, number the order,<br/>save order + lines,<br/>take recipes out of stock
@@ -86,6 +86,9 @@ sequenceDiagram
     Note over L: BillCalculator: orders − discount<br/>+ service + VAT, riel rounded
     Ca->>L: payment (cash / KHQR / card)
     L-->>Ca: paid → table free, reports rebuilt
+    L-->>Cu: "Paid, thank you" (next poll)
+    Cu->>L: 1–5 stars + comment (visit_ref)
+    Note over L: FeedbackService: paid bill of this table,<br/>one per bill, 1–3 stars → Telegram
 ```
 
 Key points:
@@ -94,6 +97,9 @@ Key points:
 - **Sending twice is safe.** Each order carries an `idempotency_key`; a retry returns the same order.
 - **Money is whole numbers** (cents, or whole riel), never decimals.
 - **Status only moves forward** through `Order::moveTo()`; a cancel needs a reason and is logged.
+- **Names in the guest's language.** Menu names are stored per language (`{"km","en","zh"}`); the phone picks one and falls back to English, then Khmer. Each order line copies every language, so renaming an item later never changes past orders.
+- **A set menu is one priced line plus its parts.** The set row carries the money; each chosen part is its own $0 row under it (`parent_id`), so it goes to its own Kitchen / Bar screen, takes its own recipe out of stock and counts in best sellers.
+- **Only real guests can rate.** While the visit is open the phone gets a private `visit_ref`; after paying it sends that with the stars. Someone who scans the QR later never sees it.
 - **Not every line needs a screen.** Each line goes to Kitchen, Bar, or the counter: an item set to "No preparation", or a screen the branch switched off, means the counter (no screen). If nothing in the order needs a screen, it is finished (`served`, `skips_screens`) as soon as it is sent and goes straight to the bill. Stock is taken the same way. Such an order can be cancelled from the bill until money is taken, with the "Was it already made?" answer (back in stock or waste).
 
 ---

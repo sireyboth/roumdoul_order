@@ -27,6 +27,7 @@ class PublicPlansTest extends TestCase
         $this->getJson('/api/public/plans')
             ->assertOk()
             ->assertJsonCount(4, 'data')
+            ->assertJsonPath('meta.trial_days', (int) config('app.trial_days'))
             ->assertJsonPath('data.0.code', 'starter')
             ->assertJsonPath('data.0.price_monthly', 1900)
             ->assertJsonPath('data.0.price_yearly', 19000)
@@ -36,7 +37,7 @@ class PublicPlansTest extends TestCase
             ->assertJsonPath('data.1.price_monthly', 4500)
             ->assertJsonPath('data.2.code', 'chain')
             ->assertJsonPath('data.2.max_branches', null)
-            ->assertJsonPath('data.2.features.7', ['key' => 'multi_branch_reports', 'name' => 'Compare branches side by side', 'coming_soon' => true])
+            ->assertJsonPath('data.2.features.7', ['key' => 'multi_branch_reports', 'name' => 'Compare branches side by side', 'coming_soon' => false])
             ->assertJsonPath('data.0.features.0', ['key' => 'telegram', 'name' => 'Telegram day-end sales summary', 'coming_soon' => false])
             ->assertJsonPath('data.3.code', 'per_order')
             ->assertJsonPath('data.3.price_per_order', 1)
@@ -45,7 +46,7 @@ class PublicPlansTest extends TestCase
 
     public function test_it_needs_no_login_and_works_with_no_plans(): void
     {
-        $this->getJson('/api/public/plans')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/public/plans')->assertOk()->assertExactJson(['data' => [], 'meta' => ['trial_days' => (int) config('app.trial_days')]]);
     }
 
     public function test_platform_admin_sets_and_clears_the_price_per_order(): void
@@ -103,7 +104,7 @@ class PublicPlansTest extends TestCase
 
         // Renamed and moved first, but still "coming soon" because it isn't built.
         $this->getJson('/api/public/plans')
-            ->assertJsonPath('data.2.features.0', ['key' => 'multi_branch_reports', 'name' => 'Branch comparison', 'coming_soon' => true]);
+            ->assertJsonPath('data.2.features.0', ['key' => 'multi_branch_reports', 'name' => 'Branch comparison', 'coming_soon' => false]);
     }
 
     public function test_keys_not_in_the_code_are_skipped(): void

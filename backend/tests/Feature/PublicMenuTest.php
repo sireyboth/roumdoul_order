@@ -47,7 +47,7 @@ class PublicMenuTest extends TestCase
             ->assertJsonPath('data.table.area', 'Indoor')
             ->assertJsonPath('data.branch.name', 'BKK1')
             ->assertJsonPath('data.company.currency', 'USD')
-            ->assertJsonCount(3, 'data.categories');
+            ->assertJsonCount(4, 'data.categories'); // Coffee, Tea, Food, Sets
 
         $latte = collect($response->json('data.categories.0.items'))->firstWhere('name.en', 'Iced latte');
         $this->assertSame(225, $latte['price']);
@@ -84,7 +84,7 @@ class PublicMenuTest extends TestCase
 
     public function test_menu_changes_show_immediately_despite_cache(): void
     {
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
 
         $this->menu()->assertOk(); // warm the cache
 
@@ -97,9 +97,9 @@ class PublicMenuTest extends TestCase
     public function test_branch_can_hide_items_override_prices_and_mark_sold_out(): void
     {
         $branchId = $this->table->branch_id;
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->firstOrFail();
-        $tea = MenuItem::query()->where('name_en', 'Iced lemon tea')->firstOrFail();
+        $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->firstOrFail();
+        $tea = MenuItem::query()->where('name->en', 'Iced lemon tea')->firstOrFail();
 
         $this->menu()->assertOk(); // warm the cache
 
@@ -157,7 +157,7 @@ class PublicMenuTest extends TestCase
         $this->assertStringEndsWith('/storage/covers/shop.jpg', $response->json('data.company.cover_url'));
 
         $items = collect($response->json('data.categories'))->pluck('items')->flatten(1)->keyBy('id');
-        $id = fn (string $name) => MenuItem::query()->where('name_en', $name)->value('id');
+        $id = fn (string $name) => MenuItem::query()->where('name->en', $name)->value('id');
 
         $this->assertSame([$id('Iced lemon tea'), $id('Iced Khmer coffee')], $items[$id('Fried rice')]['suggestions']);
         $this->assertSame([$id('Iced Khmer coffee'), $id('Iced latte')], $items[$id('Num pang (baguette)')]['suggestions']);
@@ -166,9 +166,9 @@ class PublicMenuTest extends TestCase
 
     public function test_suggestions_skip_hidden_inactive_and_foreign_items(): void
     {
-        $rice = MenuItem::query()->where('name_en', 'Fried rice')->firstOrFail();
-        $tea = MenuItem::query()->where('name_en', 'Iced lemon tea')->firstOrFail();
-        $coffee = MenuItem::query()->where('name_en', 'Iced Khmer coffee')->firstOrFail();
+        $rice = MenuItem::query()->where('name->en', 'Fried rice')->firstOrFail();
+        $tea = MenuItem::query()->where('name->en', 'Iced lemon tea')->firstOrFail();
+        $coffee = MenuItem::query()->where('name->en', 'Iced Khmer coffee')->firstOrFail();
 
         $other = app(CompanyProvisioner::class)->create(['name' => 'Other Place'], User::factory()->create());
         $otherCategory = $other->categories()->create(['name_km' => 'ផ្សេង', 'name_en' => 'Other']);
