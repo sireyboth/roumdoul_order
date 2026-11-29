@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\Feature;
 use App\Enums\OrderStatus;
 use App\Enums\StaffRole;
+use App\Enums\Station;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\BranchMenuItem;
@@ -20,6 +21,12 @@ use Illuminate\Validation\Rule;
 /** What the kitchen and waiter screens read and change. */
 class StaffBoardController extends Controller
 {
+    /** Who may clear table calls and mark items sold out. Waiters and kitchen only see them. */
+    private const MANAGE_FLOOR = [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier];
+
+    /** Waiters only look (calls, ready food, what is cooking); they change nothing. */
+    private const MOVE_ORDERS = [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier, StaffRole::Kitchen];
+
     /** Active orders and open table calls for one branch. Polled every few seconds. */
     public function board(Request $request, Branch $branch): JsonResponse
     {
@@ -34,7 +41,7 @@ class StaffBoardController extends Controller
                     // Keep just-served orders on screen briefly so a mis-tap can be seen.
                     ->orWhere(fn ($q) => $q->where('status', 'served')->where('served_at', '>=', now()->subMinutes(10)));
             })
-            ->with(['items', 'table.area'])
+            ->with(['items', 'table.area', 'placedBy:id,name'])
             ->orderBy('id')
             ->limit(200)
             ->get();
@@ -42,9 +49,9 @@ class StaffBoardController extends Controller
         $data = $orders->map(function (Order $order) use ($station) {
             $row = OrderPresenter::order($order, forStaff: true);
 
-            if (in_array($station, ['kitchen', 'bar'], true)) {
-                $row['items'] = array_values(array_filter($row['items'], fn ($i) => $i['station'] === $station));
-            }
+            // Counter lines ("No preparation", or a screen the branch switched off) never show on a screen.
+            $row['items'] = array_values(array_filter($row['items'], fn ($i) => $i['station'] !== Station::Counter->value
+                && (! in_array($station, ['kitchen', 'bar'], true) || $i['station'] === $station)));
 
             return $row;
         })->filter(fn ($row) => $row['items'] !== [])->values();
@@ -72,11 +79,13 @@ class StaffBoardController extends Controller
 
     public function updateStatus(Request $request, Order $order): JsonResponse
     {
-        $membership = StaffAccess::authorize($request->user(), $order->branch);
+        $membership = StaffAccess::authorize($request->user(), $order->branch, self::MOVE_ORDERS);
 
         $data = $request->validate([
             'status' => ['required', Rule::enum(OrderStatus::class)],
             'reason' => ['nullable', 'string', 'max:255'],
+            // Cancelling an order being prepared: was it already made? (yes = waste, no = back to stock)
+            'made' => ['nullable', 'boolean'],
         ]);
 
         $next = OrderStatus::from($data['status']);
@@ -85,14 +94,14 @@ class StaffBoardController extends Controller
             abort_unless(in_array($membership->role, [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier], true), 403, 'Only a cashier or manager can cancel orders.');
         }
 
-        $order->moveTo($next, $request->user(), $data['reason'] ?? null);
+        $order->moveTo($next, $request->user(), $data['reason'] ?? null, isset($data['made']) ? (bool) $data['made'] : null);
 
-        return response()->json(['data' => OrderPresenter::order($order->fresh(['items', 'table.area']), forStaff: true)]);
+        return response()->json(['data' => OrderPresenter::order($order->fresh(['items', 'table.area', 'placedBy:id,name']), forStaff: true)]);
     }
 
     public function resolveRequest(Request $request, ServiceRequest $serviceRequest, ServiceRequests $service): JsonResponse
     {
-        StaffAccess::authorize($request->user(), Branch::query()->findOrFail($serviceRequest->branch_id));
+        StaffAccess::authorize($request->user(), Branch::query()->findOrFail($serviceRequest->branch_id), self::MANAGE_FLOOR);
 
         $service->done($serviceRequest, $request->user());
 
@@ -124,7 +133,7 @@ class StaffBoardController extends Controller
 
     public function soldOut(Request $request, Branch $branch, int $menuItemId): JsonResponse
     {
-        StaffAccess::authorize($request->user(), $branch);
+        StaffAccess::authorize($request->user(), $branch, self::MANAGE_FLOOR);
 
         $data = $request->validate(['sold_out' => ['required', 'boolean']]);
 

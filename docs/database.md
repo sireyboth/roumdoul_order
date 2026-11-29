@@ -24,6 +24,9 @@ plans ─< subscriptions >─ companies ─< company_user >─ users
      └─ (part B) table_sessions ─1:1─ bills ─< payments >─ shifts ─< cash_movements
                                         └─< bill_adjustments
         (part B) branches ─< daily_branch_sales, daily_item_sales
+        (stock)  ingredients ─< ingredient_units, recipe_lines >─ menu_items | options
+                 branches ─< stock_levels, stock_batches, stock_receipts, stock_movements >─ ingredients
+                 suppliers ─< stock_receipts, stock_batches
 ```
 
 ## Platform & accounts
@@ -68,6 +71,7 @@ Price list and limits (branches, tables, staff) plus feature keys (`plan_feature
 | `currency` | varchar |  | USD |  |
 | `features` | text | yes |  |  |
 | `is_active` | tinyint |  | 1 |  |
+| `is_counter` | tinyint |  | 0 | The branch's counter "Sale" table (walk-in / takeaway). One per branch, made by the system (`Branch::counterTable()`); no QR for guests, cannot be renamed, switched off or removed; left out of plan limits, the back office Tables list and the floor plan. |
 | `sort_order` | integer |  | 0 |  |
 | `created_at` | datetime | yes |  |  |
 | `updated_at` | datetime | yes |  |  |
@@ -268,6 +272,8 @@ A physical shop. `day_ends_at` sets the business-day cutoff; `menu_version` is b
 | `day_ends_at` | time |  | 04:00:00 |  |
 | `receipt_header` / `receipt_footer` | varchar(500) | yes |  | printed on bills and receipts (B4) |
 | `auto_print_kitchen` | tinyint |  | 0 | kitchen/bar screens print new orders (B4) |
+| `uses_kitchen_screen` | tinyint |  | 1 | off = kitchen items skip the screens (made at the counter); owner only |
+| `uses_bar_screen` | tinyint |  | 1 | off = bar items skip the screens |
 | `opening_hours` | text | yes |  |  |
 | `is_active` | tinyint |  | 1 |  |
 | `menu_version` | integer |  | 1 |  |
@@ -345,12 +351,13 @@ Indexes: `(branch_id, table_area_id)`
 
 ### `categories`
 
-Menu sections (Khmer / English / Chinese names).
+Menu sections (Khmer / English / Chinese names). `branch_id` empty = the company's; set = one branch's own (see `menu_items`).
 
 | Column | Type | Null | Default | References |
 |---|---|---|---|---|
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
+| `branch_id` | integer | yes |  | branches.id (null on delete) |
 | `name_km` | varchar |  |  |  |
 | `name_en` | varchar |  |  |  |
 | `name_zh` | varchar | yes |  |  |
@@ -364,12 +371,13 @@ Indexes: `(company_id, is_active, sort_order)`
 
 ### `menu_items`
 
-The company's master menu. `price` in minor units; `station` = kitchen or bar.
+The menu. `branch_id` empty = a company item (owner; `branch_menu_items.is_available` per branch = "Sold at"); set = that branch's own item (its manager), on that branch's menu only, with a `branch_menu_items` row only there. A company item must sit in a company category. `price` in minor units; `station` = kitchen, bar or counter ("No preparation": never on a screen).
 
 | Column | Type | Null | Default | References |
 |---|---|---|---|---|
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
+| `branch_id` | integer | yes |  | branches.id (null on delete) |
 | `category_id` | integer |  |  | categories.id (restrict) |
 | `name_km` | varchar |  |  |  |
 | `name_en` | varchar |  |  |  |
@@ -379,7 +387,7 @@ The company's master menu. `price` in minor units; `station` = kitchen or bar.
 | `image_path` | varchar | yes |  |  |
 | `price` | integer |  |  |  |
 | `sku` | varchar | yes |  |  |
-| `station` | varchar |  | kitchen |  |
+| `station` | varchar |  | kitchen | kitchen, bar, counter |
 | `is_active` | tinyint |  | 1 |  |
 | `sort_order` | integer |  | 0 |  |
 | `created_at` | datetime | yes |  |  |
@@ -390,12 +398,13 @@ Indexes: `(company_id, category_id, is_active)`
 
 ### `option_groups`
 
-Size, Sugar, Ice, Extras… `min_select`/`max_select` define required / optional / multi-pick.
+Size, Sugar, Ice, Extras… `min_select`/`max_select` define required / optional / multi-pick. `branch_id` as on `categories`; a company item uses company groups only ("Make it a company item" moves its branch groups to the company).
 
 | Column | Type | Null | Default | References |
 |---|---|---|---|---|
 | `id` | integer |  |  |  |
 | `company_id` | integer |  |  | companies.id (cascade) |
+| `branch_id` | integer | yes |  | branches.id (null on delete) |
 | `name_km` | varchar |  |  |  |
 | `name_en` | varchar |  |  |  |
 | `min_select` | integer |  | 0 |  |
@@ -500,6 +509,7 @@ One 'Send order' tap. `number` restarts daily per branch; `business_date` follow
 | `number` | integer |  |  |  |
 | `business_date` | date |  |  |  |
 | `status` | varchar |  | placed |  |
+| `skips_screens` | tinyint |  | 0 | nothing needed a screen: finished (served) as soon as it was sent; may be cancelled while the bill has no payment |
 | `source` | varchar |  | qr |  |
 | `customer_distance_m` | int | yes |  | metres between the phone and the branch when ordering (QR only; null = not checked) |
 | `placed_by_user_id` | integer | yes |  | users.id (set null) |
@@ -532,7 +542,7 @@ Snapshot of what was ordered: names, station, unit price incl. options, quantity
 | `menu_item_id` | integer | yes |  | menu_items.id (set null) |
 | `name_km` | varchar |  |  |  |
 | `name_en` | varchar |  |  |  |
-| `station` | varchar |  |  |  |
+| `station` | varchar |  |  | where the ticket really went at this branch: kitchen, bar, or counter (no screen) |
 | `unit_price` | integer |  |  |  |
 | `quantity` | integer |  |  |  |
 | `line_total` | integer |  |  |  |
@@ -728,6 +738,46 @@ UNIQUE `(branch_id, business_date)`, index `(company_id, business_date)`. Column
 ### `daily_item_sales`
 
 UNIQUE `(branch_id, business_date, menu_item_id)`, index `(company_id, business_date)`. Columns: `company_id, branch_id, business_date, menu_item_id` (null if the item was deleted), `name_en, name_km, quantity, amount`. Best sellers and the items export.
+
+## Stock (Feature::Inventory, 25 Nov 2026)
+
+Stock with recipes and automatic deduction. **Quantities are integers in thousandths of the ingredient's base unit** ("milli", `App\Support\StockQty`): base `ml` → 30 ml = `30000`; a bottle of 500 ml has `factor` 500000. Exact, no floats, like money. Money columns are minor units. Every change goes through `App\Services\Stock\StockService` and writes a `stock_movements` row; nothing is edited or deleted (soft deletes on suppliers and ingredients).
+
+### `suppliers`
+
+`company_id, name, contact_name, phone, telegram, note, is_active`, soft deletes. A stock-in that picks a supplier prefills their last delivery (or the items that name them as usual supplier).
+
+### `ingredients`
+
+A stock item. `company_id, default_supplier_id` (suppliers, null on delete), `name, name_km, sku, group` (free text: Dairy, Packaging...), `base_unit` (smallest unit counted: g, ml, pcs or any text; fixed once stock has moved), `min_level` (milli; below = Medium alert, below twice = Low), `track_expiry, shelf_life_days` (fills the use-by date at stock-in), `is_active, sort_order`, soft deletes. Index `(company_id, is_active)`.
+
+### `ingredient_units`
+
+Bigger units of one ingredient. `company_id, ingredient_id` (cascade), `name` (bottle, box...), `size, size_unit` (as typed: 1 box = "24" "bottle"; `size_unit` null = the base unit), `factor` (milli base units in one, worked out on save from size × the inner unit), `is_purchase` (pre-selected at stock-in), `sort_order`. UNIQUE `(ingredient_id, name)`.
+
+### `recipe_lines`
+
+What ONE item uses. `company_id, menu_item_id, option_id, ingredient_id, quantity` (milli), `ingredient_unit_id` (the unit it was typed in, for showing it again), `replaces_ingredient_id` (option lines only: a swap, "oat milk instead of milk"), `sort_order`. `menu_item_id` only = the item's recipe; `option_id` only = that choice on any item; both = that choice on that item only ("Large" adds 60 ml milk to a latte). `RecipeResolver` reads the option ids from the order line's snapshot.
+
+### `stock_levels`
+
+UNIQUE `(branch_id, ingredient_id)`. `company_id, quantity` (milli, may be below zero: selling never stops), `value` (cost of what is on hand = the rest of each batch at its own price), `min_level` (per-branch override, null = the ingredient's), `last_counted_at`.
+
+### `stock_receipts`
+
+One delivery / stock-in. `company_id, branch_id, supplier_id, user_id, reference` (invoice no.), `note, total_cost, currency, business_date, source` (staff, back_office, import), `idempotency_key`. UNIQUE `(branch_id, idempotency_key)`: a retry returns the same receipt.
+
+### `stock_batches`
+
+Each delivered lot. `company_id, branch_id, ingredient_id, stock_receipt_id, supplier_id, code` (e.g. `B1125-03`, printed on the "Use by" label), `received_on, expires_on, quantity_in, quantity_left, cost` (for `quantity_in`). Sales, waste and counts take from the batch that **expires first** (FEFO; no date = last). A delivery first covers stock that was below zero (`quantity_left` = in − what was owed). Indexes `(branch_id, ingredient_id, quantity_left)`, `(branch_id, expires_on)`.
+
+### `stock_movements`
+
+Every change. `company_id, branch_id, ingredient_id, stock_batch_id, stock_receipt_id, type` (`purchase`, `sale`, `return` (order cancelled), `waste`, `count`, `opening`), `quantity` (signed milli), `value` (signed minor units), `balance_after, order_id, order_item_id, supplier_id, user_id, approved_by_user_id` (manager PIN), `reason, business_date`. A sale is one row per order line × ingredient × batch, so a cancel puts each part back in its own batch. Indexes `(branch_id, business_date, type)`, `(ingredient_id, id)`, `(order_id, type)`.
+
+### `companies` (added)
+
+`stock_warn_days` (default 3: expires within = Medium alert), `stock_notice_days` (default 7: Low alert).
 
 ## Still awaiting the owner
 

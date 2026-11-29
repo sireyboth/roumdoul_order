@@ -44,7 +44,7 @@ class DiningTableResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQrCode;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Restaurant';
+    protected static string|UnitEnum|null $navigationGroup = 'Setup';
 
     protected static ?int $navigationSort = 2;
 
@@ -53,7 +53,8 @@ class DiningTableResource extends Resource
     /** Managers see only their own branches; owners see all (BranchScope). */
     public static function getEloquentQuery(): Builder
     {
-        return BranchScope::apply(parent::getEloquentQuery(), 'branch_id');
+        // The counter "Sale" table is made by the system: no QR, nothing to edit here.
+        return BranchScope::apply(parent::getEloquentQuery()->where('is_counter', false), 'branch_id');
     }
 
     public static function canCreate(): bool
@@ -102,6 +103,9 @@ class DiningTableResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->emptyStateIcon(Heroicon::OutlinedQrCode)
+            ->emptyStateHeading('No tables yet')
+            ->emptyStateDescription('Add your tables (or many at once). Each table gets its own QR code to print.')
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['branch', 'area']))
             ->defaultSort('sort_order')
             ->reorderable('sort_order')

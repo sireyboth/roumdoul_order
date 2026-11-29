@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Orders;
 
+use Filament\Support\Facades\FilamentTimezone;
 use App\Enums\OrderStatus;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Models\Order;
@@ -11,12 +12,10 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Textarea;
-use Filament\Infolists\Components\RepeatableEntry;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -35,9 +34,9 @@ class OrderResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptPercent;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Restaurant';
+    protected static string|UnitEnum|null $navigationGroup = 'Sales';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'number';
 
@@ -61,14 +60,31 @@ class OrderResource extends Resource
             ->visible(fn (Order $record) => $record->status->canMoveTo(OrderStatus::Cancelled))
             ->schema([
                 Textarea::make('reason')->label('Reason')->required()->maxLength(255)->placeholder('e.g. Customer changed their mind'),
+                // Only once the kitchen or bar has started: decides waste vs back to stock.
+                Radio::make('made')
+                    ->label('Was it already made?')
+                    ->options([
+                        '0' => 'No, not made yet (ingredients go back to stock)',
+                        '1' => 'Yes, already made (ingredients count as waste)',
+                    ])
+                    ->required()
+                    ->visible(fn (Order $record) => $record->needsMadeAnswer()),
             ])
             ->modalDescription('The kitchen stops preparing it. The reason is saved in the audit log.')
-            ->action(fn (Order $record, array $data) => $record->moveTo(OrderStatus::Cancelled, Auth::user(), $data['reason']));
+            ->action(fn (Order $record, array $data) => $record->moveTo(
+                OrderStatus::Cancelled,
+                Auth::user(),
+                $data['reason'],
+                isset($data['made']) ? (bool) (int) $data['made'] : null,
+            ));
     }
 
     public static function table(Table $table): Table
     {
         return $table
+            ->emptyStateIcon(Heroicon::OutlinedReceiptPercent)
+            ->emptyStateHeading('No orders yet')
+            ->emptyStateDescription('Orders from QR codes and waiters appear here as soon as they are sent.')
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['branch', 'table']))
             ->defaultSort('id', 'desc')
             ->poll('15s')
@@ -95,56 +111,62 @@ class OrderResource extends Resource
                 ViewAction::make()
                     ->modalHeading(fn (Order $record) => 'Order #'.$record->number)
                     ->modalWidth(Width::FiveExtraLarge)
+                    ->modalAutofocus(false)
                     ->extraModalFooterActions([self::cancelAction()->cancelParentActions()]),
                 self::cancelAction(),
             ]);
     }
 
+    /** The view modal is one Blade view: facts, notes, then the items as a table (resources/views/filament/app/modals/order.blade.php). */
     public static function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            Grid::make(3)->columnSpanFull()->schema([
-                Section::make('Order')
-                    ->columnSpan(1)
-                    ->schema([
-                        TextEntry::make('number')->prefix('#'),
-                        TextEntry::make('status')->badge(),
-                        TextEntry::make('branch.name')->label('Branch'),
-                        TextEntry::make('table.name')->label('Table')->placeholder('—'),
-                        TextEntry::make('business_date')->date('d M Y'),
-                        TextEntry::make('created_at')->label('Placed')->dateTime('d M Y H:i'),
-                        TextEntry::make('ready_at')->label('Ready')->dateTime('H:i')->placeholder('—'),
-                        TextEntry::make('served_at')->label('Served')->dateTime('H:i')->placeholder('—'),
-                        TextEntry::make('cancel_reason')->label('Cancel reason')->placeholder('—')->visible(fn (Order $record) => $record->cancel_reason !== null),
-                        TextEntry::make('note')->placeholder('—'),
-                        TextEntry::make('customer_distance_m')
-                            ->label('Phone was')
-                            ->state(fn (Order $record) => $record->customer_distance_m === null ? null : $record->customer_distance_m.' m from the shop')
-                            ->placeholder('Not checked')
-                            ->visible(fn (Order $record) => $record->source === 'qr'),
-                    ]),
-                Section::make('Items')
-                    ->columnSpan(2)
-                    ->schema([
-                        RepeatableEntry::make('items')
-                            ->hiddenLabel()
-                            ->columns(4)
-                            ->schema([
-                                TextEntry::make('name_km')->label('Item')->weight('bold')
-                                    ->helperText(fn ($record) => $record->name_en),
-                                TextEntry::make('options')->label('Choices')
-                                    ->state(fn ($record) => collect($record->options ?? [])->pluck('name_en')->implode(', ') ?: '—'),
-                                TextEntry::make('quantity')->label('Qty')->prefix('× '),
-                                TextEntry::make('line_total')->label('Amount')
-                                    ->state(fn ($record) => Money::format($record->line_total, $record->order->currency)),
-                            ]),
-                        TextEntry::make('subtotal')
-                            ->label('Subtotal')
-                            ->state(fn (Order $record) => Money::format($record->subtotal, $record->currency))
-                            ->weight('bold'),
-                    ]),
-            ]),
+            View::make('filament.app.modals.order')
+                ->viewData(fn (Order $record) => self::detail($record))
+                ->columnSpanFull(),
         ]);
+    }
+
+    /**
+     * Everything the order modal shows, already formatted (snapshot names and prices from the order lines).
+     *
+     * @return array<string, mixed>
+     */
+    public static function detail(Order $record): array
+    {
+        $record->loadMissing(['branch', 'table', 'items']);
+        $money = fn (int $minor) => Money::format($minor, $record->currency);
+        $status = $record->status instanceof OrderStatus ? $record->status : OrderStatus::tryFrom((string) $record->status);
+        $minutes = $record->ready_at ? (int) $record->created_at->diffInMinutes($record->ready_at) : null;
+
+        return [
+            'facts' => [
+                ['label' => 'Status', 'value' => $status?->getLabel() ?? (string) $record->status, 'badge' => $status?->getColor() ?? 'gray'],
+                ['label' => 'Table', 'value' => $record->table?->name ?? '—', 'sub' => $record->branch?->name],
+                ['label' => 'Sent by', 'value' => $record->source === 'qr' ? 'Customer (QR)' : ucfirst((string) $record->source)],
+                ['label' => 'Placed', 'value' => $record->created_at?->copy()->timezone(FilamentTimezone::get())->format('d M Y H:i'), 'sub' => 'Business day '.$record->business_date?->format('d M')],
+                ['label' => 'Ready', 'value' => $record->ready_at?->copy()->timezone(FilamentTimezone::get())->format('H:i'), 'sub' => $minutes === null ? null : "after {$minutes} min"],
+                ['label' => 'Served', 'value' => $record->served_at?->copy()->timezone(FilamentTimezone::get())->format('H:i')],
+                [
+                    'label' => 'Phone was',
+                    'value' => $record->source === 'qr' ? ($record->customer_distance_m === null ? 'Not checked' : $record->customer_distance_m.' m from the shop') : null,
+                ],
+            ],
+            'cancelReason' => $record->cancel_reason,
+            'note' => $record->note,
+            'items' => $record->items->map(fn ($item) => [
+                ['text' => $item->name_km, 'sub' => $item->name_en, 'strong' => true],
+                [
+                    'text' => collect($item->options ?? [])->pluck('name_en')->filter()->implode(', ') ?: '—',
+                    'sub' => $item->note ? 'Note: '.$item->note : null,
+                    'tone' => empty($item->options) && ! $item->note ? 'muted' : null,
+                ],
+                '× '.$item->quantity,
+                ['text' => $money((int) $item->unit_price), 'tone' => 'muted'],
+                ['text' => $money((int) $item->line_total), 'strong' => true],
+            ])->all(),
+            'itemsFoot' => ['Subtotal', '', '× '.$record->items->sum('quantity'), '', $money((int) $record->subtotal)],
+        ];
     }
 
     public static function getPages(): array

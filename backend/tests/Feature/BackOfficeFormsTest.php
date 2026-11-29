@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\StaffRole;
 use App\Filament\App\Pages\Tenancy\EditCompanyProfile;
 use App\Filament\App\Pages\Tenancy\RegisterCompany;
 use App\Filament\App\Resources\Branches\Pages\ListBranches;
@@ -24,6 +25,7 @@ use Database\Seeders\DatabaseSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -320,5 +322,54 @@ class BackOfficeFormsTest extends TestCase
             ->callTableAction('edit', $latte, ['suggestions' => [$foreign->id]]);
 
         $this->assertFalse($latte->fresh()->suggestions->contains('id', $foreign->id));
+    }
+
+    /** "Belongs to" is fixed after creating: edit / view say who owns the row in words (a locked select showed blank). */
+    public function test_belongs_to_shows_in_words_on_edit_and_view(): void
+    {
+        $tk = Branch::query()->create(['company_id' => $this->company->id, 'name' => 'Toul Kork', 'code' => 'TK', 'sort_order' => 2]);
+        $companyItem = $this->company->menuItems()->firstOrFail();
+        $tkCategory = Category::query()->create([
+            'company_id' => $this->company->id, 'branch_id' => $tk->id, 'name_km' => 'ពិសេស', 'name_en' => 'TK specials',
+        ]);
+
+        // Owner edits: no blank locked box, the owner is said in words.
+        Livewire::test(ListMenuItems::class)
+            ->mountTableAction('edit', $companyItem)
+            ->assertMountedActionModalSee(['Belongs to', 'Whole company', 'cannot be changed']);
+        Livewire::test(ListCategories::class)
+            ->mountTableAction('edit', $tkCategory)
+            ->assertMountedActionModalSee(['Belongs to', 'Toul Kork']);
+
+        // A Toul Kork manager only views company items: same words.
+        $manager = User::factory()->create(['email' => 'tk@roumdoul.test', 'password' => 'password', 'is_active' => true]);
+        $this->company->memberships()->create(['user_id' => $manager->id, 'role' => StaffRole::Manager, 'is_active' => true]);
+        DB::table('branch_user')->insert(['branch_id' => $tk->id, 'user_id' => $manager->id]);
+        $this->actingAs($manager);
+        Livewire::test(ListMenuItems::class)
+            ->mountTableAction('view', $companyItem)
+            ->assertMountedActionModalSee(['Belongs to', 'Whole company']);
+        $this->actingAs($this->owner);
+
+        // Creating still offers the picker; editing keeps the owner and the right category list.
+        Livewire::test(ListMenuItems::class)
+            ->mountAction('create')
+            ->assertMountedActionModalSee('Whole company: every branch can use this item');
+        Livewire::test(ListMenuItems::class)
+            ->callTableAction('edit', $companyItem, ['name_en' => 'Renamed'])
+            ->assertHasNoTableActionErrors();
+        $this->assertSame('Renamed', $companyItem->fresh()->name_en);
+        $this->assertNull($companyItem->fresh()->branch_id);
+    }
+
+    public function test_category_with_only_deleted_items_cannot_be_deleted_instead_of_crashing(): void
+    {
+        $item = $this->company->menuItems()->firstOrFail();
+        $category = $item->category;
+        $category->menuItems()->each(fn (MenuItem $menuItem) => $menuItem->delete()); // soft delete: old orders keep them
+
+        // The foreign key still counts the deleted items, so Delete must stay off (it used to give a 500).
+        Livewire::test(ListCategories::class)->assertTableActionDisabled('delete', $category);
+        $this->assertNotNull($category->fresh());
     }
 }

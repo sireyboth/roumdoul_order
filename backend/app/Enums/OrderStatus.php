@@ -24,7 +24,8 @@ enum OrderStatus: string implements HasColor, HasLabel
             self::Accepted => [self::Preparing, self::Ready, self::Cancelled],
             self::Preparing => [self::Ready, self::Cancelled],
             self::Ready => [self::Served, self::Preparing],
-            self::Served => [self::Completed],
+            // Back to preparing: undo a "Ready" tapped on the wrong order (ready counts as served at once).
+            self::Served => [self::Completed, self::Preparing],
             self::Completed, self::Cancelled => [],
         }, true);
     }

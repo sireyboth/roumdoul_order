@@ -114,6 +114,8 @@ class DemoSeeder extends Seeder
             $company->memberships()->create(['user_id' => $user->id, 'role' => $role, 'is_active' => true]);
         }
 
+        $this->call(DemoStockSeeder::class);
+
         $this->command?->info('Demo café ready. Owner login: owner@roumdoul.test / password (manager PIN 1234)');
         $this->command?->info('Staff screens (/staff): kitchen@, waiter@, cashier@roumdoul.test / password');
         $this->command?->info('Customer menu links (start the Next.js site first):');

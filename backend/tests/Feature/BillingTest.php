@@ -218,8 +218,7 @@ class BillingTest extends TestCase
         $this->assertSame(OrderStatus::Placed, $order->status);
 
         $order->moveTo(OrderStatus::Preparing);
-        $order->moveTo(OrderStatus::Ready);
-        $order->moveTo(OrderStatus::Served);
+        $order->moveTo(OrderStatus::Ready); // ready = served, and the visit is already paid
 
         $this->assertSame(OrderStatus::Completed, $order->refresh()->status);
     }
@@ -237,6 +236,23 @@ class BillingTest extends TestCase
         $this->bills->addDiscount($bill, 'fixed', 125, 'Late food', '1234', $this->cashier);
         $this->assertSame(BillStatus::Paid, $bill->refresh()->status);
         $this->assertSame('closed', $bill->session->status);
+    }
+
+    public function test_fixed_discount_bigger_than_the_bill_is_refused_not_a_silent_comp(): void
+    {
+        $bill = $this->openBill(); // $5.25
+
+        // $20 typed for $2.0: refused with the amounts, nothing saved, bill still open.
+        $this->assertRejected(fn () => $this->bills->addDiscount($bill, 'fixed', 2000, 'Regular', '1234', $this->cashier), 'value');
+
+        $bill->refresh();
+        $this->assertSame(BillStatus::Open, $bill->status);
+        $this->assertSame(525, $bill->total);
+        $this->assertSame(0, $bill->adjustments()->count());
+
+        // Exactly the bill is still allowed.
+        $this->bills->addDiscount($bill, 'fixed', 525, 'On the house', '1234', $this->cashier);
+        $this->assertSame(BillStatus::Paid, $bill->refresh()->status);
     }
 
     public function test_full_comp_closes_the_bill_as_paid(): void
@@ -367,6 +383,24 @@ class BillingTest extends TestCase
         $this->assertSame('Walked out', $bill->void_reason);
         $this->assertSame('closed', TableSession::query()->find($bill->table_session_id)->status);
         $this->assertTrue(AuditLog::query()->where('event', 'bill.voided')->where('reason', 'Walked out')->exists());
+    }
+
+    public function test_void_stops_the_orders_still_in_the_kitchen(): void
+    {
+        $bill = $this->openBill();
+        $cooking = Order::query()->where('table_session_id', $bill->table_session_id)->firstOrFail();
+        $cooking->moveTo(OrderStatus::Preparing, $this->cashier);
+        $waiting = $this->placeOrder();
+        $this->assertSame(OrderStatus::Placed, $waiting->status);
+
+        $this->bills->void($bill, 'Customer left', '1234', $this->cashier);
+
+        // Neither stays on the kitchen board; the one being cooked counts as made (waste).
+        $this->assertSame(OrderStatus::Cancelled, $waiting->refresh()->status);
+        $this->assertSame(OrderStatus::Cancelled, $cooking->refresh()->status);
+        $this->assertStringContainsString('Customer left', $waiting->cancel_reason);
+        $made = AuditLog::query()->where('event', 'order.cancelled')->where('subject_id', $cooking->id)->firstOrFail();
+        $this->assertTrue($made->after_data['already_made']);
     }
 
     public function test_paying_clears_the_bill_request(): void

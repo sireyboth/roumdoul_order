@@ -19,6 +19,7 @@ use App\Services\Billing\BillService;
 use App\Services\MenuBuilder;
 use App\Services\Ordering\OrderPlacer;
 use App\Services\Ordering\OrderPresenter;
+use App\Services\Ordering\QuickPicks;
 use App\Services\TelegramNotifier;
 use App\Support\Money;
 use App\Support\StaffAccess;
@@ -32,8 +33,8 @@ class StaffCashierController extends Controller
     /** Who may take money, give discounts (with a PIN), void and refund. */
     private const CASHIER = [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier];
 
-    /** Who may type in an order for a table. */
-    private const ORDER_TAKERS = [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier, StaffRole::Waiter];
+    /** Who may type in an order for a table (the leader on Manage order, or the cashier). Waiters only look. */
+    private const ORDER_TAKERS = [StaffRole::Owner, StaffRole::Manager, StaffRole::Cashier];
 
     public function __construct(private BillService $bills) {}
 
@@ -58,13 +59,15 @@ class StaffCashierController extends Controller
             ->where('is_active', true)
             ->with('area')
             ->get()
-            ->sortBy(fn (DiningTable $t) => [$t->area?->sort_order ?? 999, $t->sort_order, $t->name])
+            // The counter "Sale" table first, then area, table order, name.
+            ->sortBy(fn (DiningTable $t) => [$t->is_counter ? 0 : 1, $t->area?->sort_order ?? 999, $t->sort_order, $t->name])
             ->map(function (DiningTable $table) use ($sessions) {
                 $session = $sessions->get($table->id);
 
                 return [
                     'id' => $table->id,
                     'name' => $table->name,
+                    'is_counter' => $table->is_counter,
                     'area' => $table->area?->name,
                     'session' => $session ? $this->sessionSummary($session) : null,
                 ];
@@ -199,6 +202,8 @@ class StaffCashierController extends Controller
             'khr_per_usd' => $company->khr_per_usd,
             'menu_version' => $company->menu_version.'.'.$branch->menu_version,
             'categories' => $menus->branchMenu($branch),
+            // Best sellers with their usual choices, for one-tap "Quick order".
+            'quick' => QuickPicks::forBranch($branch),
         ]])->header('Cache-Control', 'no-store');
     }
 
@@ -227,7 +232,7 @@ class StaffCashierController extends Controller
             dispatch(fn () => app(TelegramNotifier::class)->newOrder($order))->afterResponse();
         }
 
-        return response()->json(['data' => OrderPresenter::order($order->load('table.area'), forStaff: true)], $existed ? 200 : 201);
+        return response()->json(['data' => OrderPresenter::order($order->load(['table.area', 'placedBy:id,name']), forStaff: true)], $existed ? 200 : 201);
     }
 
     /** @return array<string, mixed> */

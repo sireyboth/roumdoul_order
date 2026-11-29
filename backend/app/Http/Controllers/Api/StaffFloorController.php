@@ -57,6 +57,7 @@ class StaffFloorController extends Controller
         ]);
 
         $activeTables = DiningTable::query()
+            ->seated() // the counter "Sale" table is not on the floor
             ->where('branch_id', $branch->id)
             ->where('is_active', true)
             ->pluck('id')
@@ -141,6 +142,7 @@ class StaffFloorController extends Controller
                 }
 
                 DiningTable::query()
+                    ->seated()
                     ->where('branch_id', $branch->id)
                     ->find($tableId)
                     ?->update(['seats' => $count > 0 ? $count : null]);
@@ -172,6 +174,7 @@ class StaffFloorController extends Controller
 
         // Same order as the cashier screen: area, then table order, then name.
         $tables = DiningTable::query()
+            ->seated() // the counter "Sale" table is not on the floor
             ->where('branch_id', $branch->id)
             ->where('is_active', true)
             ->get(['id', 'name', 'seats', 'table_area_id', 'sort_order'])

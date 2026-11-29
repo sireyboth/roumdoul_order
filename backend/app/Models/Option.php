@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\BumpsMenuVersion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Option extends Model
 {
@@ -29,6 +30,12 @@ class Option extends Model
                 $option->company_id = OptionGroup::query()->whereKey($option->option_group_id)->value('company_id');
             }
         });
+    }
+
+    /** Extra stock this choice uses (or swaps), on top of the item recipe. */
+    public function recipeLines(): HasMany
+    {
+        return $this->hasMany(RecipeLine::class)->orderBy('sort_order');
     }
 
     public function group(): BelongsTo

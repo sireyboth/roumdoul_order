@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Station;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToCompany;
+use App\Models\Concerns\BranchMenuOwner;
 use App\Models\Concerns\BumpsMenuVersion;
 use App\Services\MenuSync;
 use Illuminate\Database\Eloquent\Model;
@@ -15,10 +16,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MenuItem extends Model
 {
-    use Auditable, BelongsToCompany, BumpsMenuVersion, SoftDeletes;
+    use Auditable, BelongsToCompany, BranchMenuOwner, BumpsMenuVersion, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'category_id', 'name_km', 'name_en', 'name_zh', 'description_km', 'description_en',
+        'company_id', 'branch_id', 'category_id', 'name_km', 'name_en', 'name_zh', 'description_km', 'description_en',
         'image_path', 'price', 'sku', 'station', 'is_active', 'sort_order',
     ];
 
@@ -33,8 +34,17 @@ class MenuItem extends Model
 
     protected static function booted(): void
     {
-        // A new item becomes available in every branch; owners switch it off per branch if needed.
+        // A company item becomes available in every branch (the owner unticks branches under "Sold at");
+        // a branch's own item gets a row in that branch only.
         static::created(fn (self $item) => app(MenuSync::class)->ensureRowsForItem($item));
+
+        // A company item in one branch's category would be missing from every other branch.
+        static::saving(function (self $item) {
+            $categoryBranch = $item->category_id ? Category::query()->whereKey($item->category_id)->value('branch_id') : null;
+            if ($categoryBranch !== null && (int) $categoryBranch !== (int) $item->branch_id) {
+                throw new \DomainException('This category belongs to another branch. Pick a company category or one of this branch.');
+            }
+        });
     }
 
     public function category(): BelongsTo
@@ -59,6 +69,12 @@ class MenuItem extends Model
             ->withPivot('sort_order')
             ->orderByPivot('sort_order')
             ->withTimestamps();
+    }
+
+    /** What one of this item uses from stock (see RecipeResolver). */
+    public function recipeLines(): HasMany
+    {
+        return $this->hasMany(RecipeLine::class)->whereNull('option_id')->orderBy('sort_order');
     }
 
     public function branchSettings(): HasMany

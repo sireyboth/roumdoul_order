@@ -88,5 +88,17 @@ Rules decided with the owner (13 Oct 2026):
 
 Later: automatic KHQR payment check; reminders to the owner by Telegram or SMS (today only the team is told, and the owner sees a banner); pay-per-order plans are changed by the team only.
 
+## Stock ✅ done (25 Nov 2026)
+
+`Feature::Inventory` (Pro and Chain in the seed). Ingredients with units that build on each other (box → bottle → ml), recipes on menu items and options (extra, swap, or only on one item), automatic deduction when an order is placed and give-back on cancel, batches with use-by dates (first to expire, first out) and printed "Use by" labels, suppliers that prefill their last delivery, waste and counts, High / Medium / Low alerts, stock dashboard with comparison to the period before (value, used, food cost %, waste, deliveries, count differences, most used), CSV / Excel import and export (items, recipes, stock-in sheet, movements). New staff role **Stock keeper**. Staff `/staff/stock`, back office `/app > Stock`.
+
+**Change (25 Nov 2026): stock work moved to the staff screen.** Staff (owner, manager, stock keeper) add and edit items and suppliers, see the full history and import / export Excel on `/staff/stock` (tabs Stock / Items / Suppliers / History). The back office keeps only the Stock dashboard and Stock movements (view only + export) and recipes on the menu. No manager PIN on stock any more; owner-set permissions per role are planned.
+
+Later: purchase orders sent to suppliers, transfers between branches, a Telegram message when something runs out, auto "sold out" on the menu when an ingredient reaches zero (today selling never stops, as the owner chose).
+
+## Branch menus and branch managers ✅ done (26 Nov 2026)
+
+Owned branches stay in one company. Categories, option groups and menu items have **Belongs to**: the company (owner; **Sold at** ticks branches) or one branch (that branch's manager creates and changes them; nobody else sees them). Managers see company items read only and can't open Restaurant settings, Your plan or add branches. Owner: **Make it a company item**. Franchises (another owner) are a later feature: `docs/step2-features.md` → Franchises.
+
 ## Step 2 (after Step 1 is selling)
 Upsell, combos, feedback, multi-language, kiosk, multi-branch comparison, automatic KHQR, split bill by person. Design for each: `docs/step2-features.md`.

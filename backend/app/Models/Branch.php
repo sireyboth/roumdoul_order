@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StaffRole;
+use App\Enums\Station;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToCompany;
 use App\Services\MenuSync;
@@ -20,7 +21,7 @@ class Branch extends Model
     protected $fillable = [
         'company_id', 'name', 'code', 'address', 'phone', 'latitude', 'longitude',
         'day_ends_at', 'opening_hours', 'is_active', 'sort_order', 'coreos_branch_id',
-        'receipt_header', 'receipt_footer', 'auto_print_kitchen', 'require_location', 'order_radius_m',
+        'receipt_header', 'receipt_footer', 'auto_print_kitchen', 'uses_kitchen_screen', 'uses_bar_screen', 'require_location', 'order_radius_m',
     ];
 
     protected function casts(): array
@@ -31,6 +32,8 @@ class Branch extends Model
             'opening_hours' => 'array',
             'is_active' => 'boolean',
             'auto_print_kitchen' => 'boolean',
+            'uses_kitchen_screen' => 'boolean',
+            'uses_bar_screen' => 'boolean',
             'require_location' => 'boolean',
             'order_radius_m' => 'integer',
         ];
@@ -40,6 +43,9 @@ class Branch extends Model
     {
         // A new branch starts with the whole company menu available.
         static::created(fn (self $branch) => app(MenuSync::class)->ensureRowsForBranch($branch));
+
+        // Every branch has a counter "Sale" table for walk-in and takeaway orders.
+        static::created(fn (self $branch) => $branch->counterTable());
 
         // The second branch: everyone who worked at the only branch so far stays there
         // (without this, branch limits would start with nobody assigned anywhere).
@@ -66,9 +72,46 @@ class Branch extends Model
         return $this->hasMany(TableArea::class)->orderBy('sort_order');
     }
 
+    /** Tables guests sit at (without the counter "Sale" table, see counterTable()). */
     public function diningTables(): HasMany
     {
-        return $this->hasMany(DiningTable::class)->orderBy('sort_order')->orderBy('name');
+        return $this->hasMany(DiningTable::class)->where('is_counter', false)->orderBy('sort_order')->orderBy('name');
+    }
+
+    /**
+     * Where an item's ticket really goes at this branch: its station if the branch uses that
+     * screen, otherwise Counter (no screen; the item is made at the counter).
+     */
+    public function screenFor(Station $station): Station
+    {
+        return match ($station) {
+            Station::Kitchen => $this->uses_kitchen_screen === false ? Station::Counter : Station::Kitchen,
+            Station::Bar => $this->uses_bar_screen === false ? Station::Counter : Station::Bar,
+            Station::Counter => Station::Counter,
+        };
+    }
+
+    /**
+     * The branch's counter table ("Sale"), made by the system on first use. Customers can't open
+     * it by QR; staff order on it and take payment straight away. If the restaurant already has a
+     * table called "Sale", the counter is called "Counter sale" instead.
+     */
+    public function counterTable(): DiningTable
+    {
+        $existing = DiningTable::query()->where('branch_id', $this->id)->where('is_counter', true)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $taken = DiningTable::query()->where('branch_id', $this->id)->where('name', DiningTable::COUNTER_NAME)->exists();
+
+        return DiningTable::query()->create([
+            'company_id' => $this->company_id,
+            'branch_id' => $this->id,
+            'name' => $taken ? 'Counter sale' : DiningTable::COUNTER_NAME,
+            'is_counter' => true,
+            'is_active' => true,
+        ]);
     }
 
     public function menuItems(): HasMany

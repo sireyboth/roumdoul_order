@@ -2,12 +2,15 @@
 
 namespace App\Filament\App\Resources\Categories;
 
-use App\Support\Uploads;
+use App\Filament\App\MenuOwnerFields;
 use App\Filament\App\Resources\Categories\Pages\ListCategories;
 use App\Models\Category;
+use App\Support\MenuAccess;
+use App\Support\Uploads;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -18,6 +21,8 @@ use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class CategoryResource extends Resource
@@ -35,6 +40,7 @@ class CategoryResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            MenuOwnerFields::belongsTo('category'),
             TextInput::make('name_km')->label('Name (Khmer)')->required()->maxLength(120),
             TextInput::make('name_en')->label('Name (English)')->required()->maxLength(120),
             TextInput::make('name_zh')->label('Name (Chinese)')->maxLength(120),
@@ -46,21 +52,57 @@ class CategoryResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->emptyStateIcon(Heroicon::OutlinedRectangleStack)
+            ->emptyStateHeading('No categories yet')
+            ->emptyStateDescription('Start with groups like Coffee, Tea and Food. Then add menu items to them.')
             ->defaultSort('sort_order')
-            ->reorderable('sort_order')
+            // The order is shared by every branch: only the owner changes it.
+            ->reorderable(MenuAccess::isOwner() ? 'sort_order' : null)
             ->columns([
                 ImageColumn::make('image_path')->label('')->disk(Uploads::disk())->square()->size(40),
                 TextColumn::make('name_km')->label('Khmer')->searchable()->weight('bold'),
                 TextColumn::make('name_en')->label('English')->searchable()->visibleFrom('sm'),
+                MenuOwnerFields::column(),
                 TextColumn::make('menu_items_count')->label('Items')->counts('menuItems')->badge(),
-                ToggleColumn::make('is_active')->label('Shown'),
+                ToggleColumn::make('is_active')->label('Shown')
+                    ->disabled(fn (Category $record) => ! MenuAccess::canChange($record)),
             ])
+            ->filters([MenuOwnerFields::filter()])
             ->recordActions([
-                EditAction::make(),
+                ViewAction::make()->visible(fn (Category $record) => ! MenuAccess::canChange($record)),
+                EditAction::make()->visible(fn (Category $record) => MenuAccess::canChange($record)),
                 DeleteAction::make()
-                    ->disabled(fn (Category $record) => $record->menuItems()->exists())
-                    ->tooltip(fn (Category $record) => $record->menuItems()->exists() ? 'Move or delete its items first' : null),
+                    ->visible(fn (Category $record) => MenuAccess::canChange($record))
+                    // Deleted items are only soft-deleted and still point at the category (old orders need
+                    // them), so the database refuses the delete. Count them too, or the owner gets a crash.
+                    ->disabled(fn (Category $record) => $record->menuItems()->withTrashed()->exists())
+                    ->tooltip(fn (Category $record) => match (true) {
+                        $record->menuItems()->exists() => 'Move or delete its items first',
+                        $record->menuItems()->withTrashed()->exists() => 'Kept because old orders use its deleted items. Turn off "Shown" to hide it.',
+                        default => null,
+                    }),
             ]);
+    }
+
+    /** Company categories + those of my branches (owners: everything). */
+    public static function getEloquentQuery(): Builder
+    {
+        return MenuAccess::visible(parent::getEloquentQuery());
+    }
+
+    public static function canCreate(): bool
+    {
+        return MenuAccess::isOwner() || MenuAccess::branchOptions() !== [];
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return MenuAccess::canChange($record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return MenuAccess::canChange($record);
     }
 
     public static function getPages(): array

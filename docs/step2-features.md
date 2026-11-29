@@ -31,6 +31,13 @@ Not built yet. Same content as the "Step 2 in detail" section of the online page
 - **Owner:** side-by-side sales, orders, average bill, cancellations, best sellers per branch, busy-hours heat map, week vs last week. Chain plan.
 - **Data:** reads `daily_branch_sales` / `daily_item_sales` (B5). No new tables.
 
+## Franchises (brand group)
+Some branches are franchises: another owner who pays for their own plan and keeps their own money and data. They are **not** branches of one company.
+- **How:** each franchisee is its own company (own plan, staff, reports, stock). A new `brand_groups` table links the head-office company to its franchisee companies.
+- **Head office:** publishes the brand menu (company items with names, photos, recipes, options) to every franchisee; franchisees can't change those, but set their own prices (within limits head office allows), sold out, and add their own local items, the same as a branch today. Head office sees sales totals per franchisee (if the franchise contract allows), never their staff or cash drawers.
+- **Owned branches** stay as they are: one company, owner + branch managers (`branch_id` on menu rows, `BranchScope`).
+- **Data:** `brand_groups` (id, name, head_company_id), `companies.brand_group_id`, `menu_items.brand_item_id` (link to the head office item so changes flow down).
+
 ## Automatic KHQR
 - **Customer:** "Pay now" shows a KHQR with the exact amount; paid instantly; receipt on the phone.
 - **Owner:** connect the bank merchant account (ABA / ACLEDA / Bakong). Apply early.

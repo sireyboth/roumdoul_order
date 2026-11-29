@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Ordering\OrderPresenter;
 use App\Support\Money;
+use App\Support\Uploads;
 
 /** JSON shapes for the cashier screen. */
 class BillPresenter
@@ -16,11 +17,11 @@ class BillPresenter
     /** @return array<string, mixed> */
     public static function bill(Bill $bill): array
     {
-        $bill->loadMissing(['session.table.area', 'activeAdjustments.approvedBy', 'payments.receivedBy']);
+        $bill->loadMissing(['session.table.area', 'activeAdjustments.approvedBy', 'payments.receivedBy', 'branch.company']);
 
         $orders = Order::query()
             ->where('table_session_id', $bill->table_session_id)
-            ->with(['items', 'table.area'])
+            ->with(['items', 'table.area', 'placedBy:id,name'])
             ->orderBy('id')
             ->get();
 
@@ -49,6 +50,8 @@ class BillPresenter
             'opened_at' => $bill->created_at?->toIso8601String(),
             'paid_at' => $bill->paid_at?->toIso8601String(),
             'void_reason' => $bill->void_reason,
+            // The restaurant's KHQR picture (back office → restaurant profile), shown when the guest pays by KHQR.
+            'khqr_url' => Uploads::url($bill->branch?->company?->khqr_image_path),
             'orders' => $orders->map(fn (Order $o) => OrderPresenter::order($o, forStaff: true) + [
                 'counts' => $o->status !== OrderStatus::Cancelled,
             ])->values()->all(),

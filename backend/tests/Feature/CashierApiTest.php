@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Models\Bill;
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DiningTable;
 use App\Models\MenuItem;
@@ -11,6 +13,7 @@ use App\Models\User;
 use App\Services\Billing\ShiftService;
 use App\Services\CompanyProvisioner;
 use App\Services\Ordering\OrderPlacer;
+use App\Support\Uploads;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -69,7 +72,9 @@ class CashierApiTest extends TestCase
         $res = $this->withToken($this->token('cashier@roumdoul.test'))
             ->getJson("/api/staff/branches/{$this->table->branch_id}/tables")
             ->assertOk()
-            ->assertJsonCount(6, 'data.tables')
+            ->assertJsonCount(7, 'data.tables') // T1-T6 + the counter "Sale" table, listed first
+            ->assertJsonPath('data.tables.0.name', 'Sale')
+            ->assertJsonPath('data.tables.0.is_counter', true)
             ->assertJsonPath('data.currency', 'USD');
 
         $t1 = collect($res->json('data.tables'))->firstWhere('name', 'T1');
@@ -93,7 +98,14 @@ class CashierApiTest extends TestCase
             ->assertJsonPath('data.total', 525)
             ->assertJsonPath('data.remaining_khr', 21500)
             ->assertJsonPath('data.orders.0.number', $order->number)
+            ->assertJsonPath('data.khqr_url', null) // no KHQR picture uploaded for the demo café
             ->json('data');
+
+        // With a KHQR picture, the pay screen gets its link to show the guest.
+        $this->company->update(['khqr_image_path' => 'khqr/demo.png']);
+        $this->withToken($token)->getJson("/api/staff/bills/{$bill['id']}")
+            ->assertOk()
+            ->assertJsonPath('data.khqr_url', Uploads::url('khqr/demo.png'));
 
         // 10% off with the owner's PIN: typed as "10"
         $this->withToken($token)->postJson("/api/staff/bills/{$bill['id']}/discounts", [
@@ -173,10 +185,100 @@ class CashierApiTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_waiter_places_an_order_for_a_table(): void
+    public function test_every_branch_has_a_counter_sale_table_for_staff_only(): void
     {
-        $token = $this->token('waiter@roumdoul.test');
+        $branch = $this->table->branch;
+        $sale = $branch->counterTable();
+        $this->assertSame('Sale', $sale->name);
+        $this->assertTrue($sale->is_counter);
+        $this->assertSame($sale->id, $branch->counterTable()->id, 'only one per branch');
+
+        // A new branch gets its own straight away.
+        $other = Branch::query()->create(['company_id' => $this->company->id, 'name' => 'TK', 'code' => 'TK']);
+        $this->assertSame(1, DiningTable::query()->where('branch_id', $other->id)->where('is_counter', true)->count());
+
+        // Not a seated table: not in plan limits, the back office list or the floor plan.
+        $this->assertFalse($this->company->diningTables()->whereKey($sale->id)->exists());
+        $this->assertFalse($branch->diningTables()->whereKey($sale->id)->exists());
+
+        // Guests can never open it.
+        $this->getJson("/api/public/tables/{$sale->qr_token}")->assertNotFound();
+
+        // The system owns it: no renaming, switching off or removing.
+        foreach ([fn () => $sale->update(['name' => 'Bar']), fn () => $sale->update(['is_active' => false]), fn () => $sale->delete()] as $change) {
+            try {
+                $change();
+                $this->fail('The Sale table must not change.');
+            } catch (\DomainException) {
+                $sale->refresh();
+            }
+        }
+        $this->assertSame('Sale', $sale->fresh()->name);
+
+        // Staff order on it and take payment, then it is free for the next customer.
+        $token = $this->token('cashier@roumdoul.test');
+        $this->withToken($token)->postJson("/api/staff/branches/{$branch->id}/tables/{$sale->id}/orders", [
+            'idempotency_key' => (string) Str::uuid(), 'items' => $this->lines(),
+        ])->assertCreated()->assertJsonPath('data.table', 'Sale');
+        $this->assertNotNull($sale->openSession());
+    }
+
+    public function test_order_menu_lists_best_selling_combinations_for_quick_order(): void
+    {
         $branchId = $this->table->branch_id;
+        $token = $this->token('cashier@roumdoul.test');
+
+        // Nothing sold yet: no quick picks.
+        $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/order-menu")->assertOk()->assertJsonCount(0, 'data.quick');
+
+        $latte = MenuItem::query()->where('name_en', 'Iced latte')->with('optionGroups.options')->firstOrFail();
+        $rice = MenuItem::query()->where('name_en', 'Fried rice')->with('optionGroups.options')->firstOrFail();
+        $noodles = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
+        $ids = fn (MenuItem $i, array $n) => $i->optionGroups->flatMap->options->whereIn('name_en', $n)->pluck('id')->sort()->values()->all();
+        $small = $ids($latte, ['Small', 'Normal sugar', 'Normal ice']);
+        $large = $ids($latte, ['Large', 'Normal sugar', 'Normal ice']);
+        $spicy = $ids($rice, ['Not spicy']);
+
+        // One order, then moved to a business day $daysAgo back.
+        $sell = function (MenuItem $item, array $optionIds, int $quantity, int $daysAgo) {
+            $order = app(OrderPlacer::class)->place($this->table, [['menu_item_id' => $item->id, 'quantity' => $quantity, 'option_ids' => $optionIds]], idempotencyKey: (string) Str::uuid());
+            $order->forceFill(['business_date' => now()->subDays($daysAgo)->toDateString()])->save();
+        };
+
+        // Last 3 months: small latte 9, rice 8, noodles 7, large latte 3 (2 of them today).
+        $sell($latte, $small, 9, 60);
+        $sell($rice, $spicy, 8, 61); // a different day each: order numbers restart per day
+        $sell($noodles, [], 7, 62);
+        $sell($latte, $large, 1, 63);
+        $sell($latte, $large, 2, 0);
+        $sell($noodles, [], 50, 120); // older than 3 months: not counted
+
+        $quick = $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/order-menu")->assertOk()->json('data.quick');
+
+        // Top 3 of the last 3 months, then the best of the last 30 days that is not shown yet.
+        $this->assertSame(
+            [[$latte->id, $small, '90d'], [$rice->id, $spicy, '90d'], [$noodles->id, [], '90d'], [$latte->id, $large, '30d']],
+            array_map(fn ($q) => [$q['menu_item_id'], $q['option_ids'], $q['tier']], $quick),
+        );
+        $this->assertSame(9, $quick[0]['sold']);
+
+        // Cancelled orders don't count.
+        Order::query()->get()->each(fn (Order $order) => $order->moveTo(OrderStatus::Cancelled, null, 'Test'));
+        $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/order-menu")->assertOk()->assertJsonCount(0, 'data.quick');
+    }
+
+    public function test_cashier_places_an_order_for_a_table_but_a_waiter_cannot(): void
+    {
+        $branchId = $this->table->branch_id;
+
+        // Waiters only look at the screens.
+        $waiter = $this->token('waiter@roumdoul.test');
+        $this->withToken($waiter)->getJson("/api/staff/branches/{$branchId}/order-menu")->assertForbidden();
+        $this->withToken($waiter)->postJson("/api/staff/branches/{$branchId}/tables/{$this->table->id}/orders", [
+            'idempotency_key' => (string) Str::uuid(), 'items' => $this->lines(),
+        ])->assertForbidden();
+
+        $token = $this->token('cashier@roumdoul.test');
 
         $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/order-menu")
             ->assertOk()
@@ -189,12 +291,13 @@ class CashierApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.subtotal', 525)
             ->assertJsonPath('data.source', 'waiter')
+            ->assertJsonPath('data.placed_by', User::query()->where('email', 'cashier@roumdoul.test')->value('name'))
             ->assertJsonPath('data.table', 'T1');
 
         $this->withToken($token)->postJson("/api/staff/branches/{$branchId}/tables/{$this->table->id}/orders", $payload)->assertOk();
 
         $order = Order::query()->sole();
-        $this->assertSame(User::query()->where('email', 'waiter@roumdoul.test')->value('id'), $order->placed_by_user_id);
+        $this->assertSame(User::query()->where('email', 'cashier@roumdoul.test')->value('id'), $order->placed_by_user_id);
 
         // The customer's phone sees it as part of the same visit.
         $this->getJson("/api/public/tables/{$this->table->qr_token}/session")

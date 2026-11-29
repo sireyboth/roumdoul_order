@@ -62,7 +62,7 @@ class BranchAccessTest extends TestCase
     /** A paid $2.50 bill at the first table of a branch. */
     private function sale(Branch $branch): Order
     {
-        $table = DiningTable::query()->where('branch_id', $branch->id)->orderBy('id')->firstOrFail();
+        $table = DiningTable::query()->seated()->where('branch_id', $branch->id)->orderBy('id')->firstOrFail();
         $noodles = MenuItem::query()->where('name_en', 'Khmer rice noodles')->firstOrFail();
         $order = app(OrderPlacer::class)->place($table, [['menu_item_id' => $noodles->id, 'quantity' => 1]], idempotencyKey: (string) Str::uuid());
 

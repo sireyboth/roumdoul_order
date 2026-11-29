@@ -7,8 +7,11 @@ use App\Http\Controllers\Api\StaffAuthController;
 use App\Http\Controllers\Api\StaffBoardController;
 use App\Http\Controllers\Api\StaffCashierController;
 use App\Http\Controllers\Api\StaffFloorController;
+use App\Http\Controllers\Api\StaffHistoryController;
 use App\Http\Controllers\Api\StaffPrintController;
 use App\Http\Controllers\Api\StaffShiftController;
+use App\Http\Controllers\Api\StaffStockController;
+use App\Http\Controllers\Api\StaffStockSetupController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => ['ok' => true]);
@@ -63,6 +66,30 @@ Route::prefix('staff')->group(function () {
         // Floor plan (table layout): everyone at the branch sees it, owners/managers edit it
         Route::get('/branches/{branch}/floor-plan', [StaffFloorController::class, 'show']);
         Route::put('/branches/{branch}/floor-plan', [StaffFloorController::class, 'update']);
+
+        // History: one business day of bills (cashiers and up) or orders (everyone)
+        Route::get('/branches/{branch}/history/bills', [StaffHistoryController::class, 'bills']);
+        Route::get('/branches/{branch}/history/orders', [StaffHistoryController::class, 'orders']);
+
+        // Stock: list + alerts, stock in, waste, counts (Feature::Inventory), no PIN
+        Route::get('/branches/{branch}/stock', [StaffStockController::class, 'index']);
+        Route::post('/branches/{branch}/stock/receive', [StaffStockController::class, 'receive']);
+        Route::post('/branches/{branch}/stock/waste', [StaffStockController::class, 'waste']);
+        Route::post('/branches/{branch}/stock/count', [StaffStockController::class, 'count']);
+        Route::post('/branches/{branch}/stock/items/{ingredientId}/units', [StaffStockController::class, 'addUnit'])->whereNumber('ingredientId');
+        Route::get('/branches/{branch}/stock/items/{ingredientId}/movements', [StaffStockController::class, 'movements'])->whereNumber('ingredientId');
+        Route::get('/stock-receipts/{receipt}/labels', [StaffStockController::class, 'labels']);
+
+        // Stock setup (staff do it, the owner only watches): items, suppliers, history, Excel
+        Route::get('/branches/{branch}/stock/items', [StaffStockSetupController::class, 'items']);
+        Route::post('/branches/{branch}/stock/items', [StaffStockSetupController::class, 'createItem']);
+        Route::put('/branches/{branch}/stock/items/{ingredientId}', [StaffStockSetupController::class, 'updateItem'])->whereNumber('ingredientId');
+        Route::get('/branches/{branch}/stock/suppliers', [StaffStockSetupController::class, 'suppliers']);
+        Route::post('/branches/{branch}/stock/suppliers', [StaffStockSetupController::class, 'createSupplier']);
+        Route::put('/branches/{branch}/stock/suppliers/{supplierId}', [StaffStockSetupController::class, 'updateSupplier'])->whereNumber('supplierId');
+        Route::get('/branches/{branch}/stock/history', [StaffStockSetupController::class, 'history']);
+        Route::post('/branches/{branch}/stock/import', [StaffStockSetupController::class, 'import']);
+        Route::get('/branches/{branch}/stock/export', [StaffStockSetupController::class, 'export']);
 
         // Waiter takes an order for a table (B2)
         Route::get('/branches/{branch}/order-menu', [StaffCashierController::class, 'orderMenu']);

@@ -9,29 +9,31 @@ use Illuminate\Support\Facades\DB;
 /**
  * Keeps one branch_menu_items row per branch x item, so the branch screens
  * always have a row to toggle. Uses insertOrIgnore: safe to run any time.
+ * A branch's own item (menu_items.branch_id) only ever gets a row in that branch.
  */
 class MenuSync
 {
     public function ensureRowsForItem(MenuItem $item): void
     {
-        $branchIds = Branch::query()->where('company_id', $item->company_id)->pluck('id');
+        $branchIds = $item->branch_id
+            ? [(int) $item->branch_id]
+            : Branch::query()->where('company_id', $item->company_id)->pluck('id')->all();
 
-        $this->insert($item->company_id, $branchIds->all(), [$item->id]);
+        $this->insert($item->company_id, $branchIds, [$item->id]);
     }
 
     public function ensureRowsForBranch(Branch $branch): void
     {
-        $itemIds = MenuItem::query()->where('company_id', $branch->company_id)->pluck('id');
+        $itemIds = MenuItem::query()->where('company_id', $branch->company_id)->forBranch($branch->id)->pluck('id');
 
         $this->insert($branch->company_id, [$branch->id], $itemIds->all());
     }
 
     public function ensureRowsForCompany(int $companyId): void
     {
-        $branchIds = Branch::query()->where('company_id', $companyId)->pluck('id')->all();
-        $itemIds = MenuItem::query()->where('company_id', $companyId)->pluck('id')->all();
-
-        $this->insert($companyId, $branchIds, $itemIds);
+        foreach (Branch::query()->where('company_id', $companyId)->get() as $branch) {
+            $this->ensureRowsForBranch($branch);
+        }
     }
 
     /**

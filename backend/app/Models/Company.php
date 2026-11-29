@@ -21,7 +21,7 @@ class Company extends Model implements HasAvatar, HasName
     protected $fillable = [
         'name', 'slug', 'email', 'phone', 'contact_telegram', 'logo_path', 'cover_path', 'tagline', 'khqr_image_path', 'timezone', 'currency', 'khr_per_usd',
         'vat_bp', 'service_charge_bp', 'prices_include_vat', 'status', 'trial_ends_at',
-        'telegram_chat_id', 'coreos_company_id',
+        'telegram_chat_id', 'coreos_company_id', 'stock_warn_days', 'stock_notice_days',
     ];
 
     protected function casts(): array
@@ -30,6 +30,8 @@ class Company extends Model implements HasAvatar, HasName
             'status' => CompanyStatus::class,
             'trial_ends_at' => 'datetime',
             'prices_include_vat' => 'boolean',
+            'stock_warn_days' => 'integer',
+            'stock_notice_days' => 'integer',
         ];
     }
 
@@ -111,9 +113,40 @@ class Company extends Model implements HasAvatar, HasName
         return $this->hasMany(TableArea::class);
     }
 
+    /** Tables guests sit at. The counter "Sale" table is left out: no QR, not in plan limits or the back office. */
     public function diningTables(): HasMany
     {
-        return $this->hasMany(DiningTable::class);
+        return $this->hasMany(DiningTable::class)->where('is_counter', false);
+    }
+
+    public function ingredients(): HasMany
+    {
+        return $this->hasMany(Ingredient::class);
+    }
+
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
+
+    public function stockLevels(): HasMany
+    {
+        return $this->hasMany(StockLevel::class);
+    }
+
+    public function stockBatches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
+    }
+
+    public function stockReceipts(): HasMany
+    {
+        return $this->hasMany(StockReceipt::class);
     }
 
     public function categories(): HasMany

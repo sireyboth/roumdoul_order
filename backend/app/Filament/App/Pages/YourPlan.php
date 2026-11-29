@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use Filament\Support\Facades\FilamentTimezone;
 use App\Enums\InvoiceStatus;
 use App\Enums\StaffRole;
 use App\Filament\Shared\PlanChangeForm;
@@ -44,9 +45,9 @@ class YourPlan extends Page
 
     protected static ?string $title = 'Your plan';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Restaurant';
+    protected static string|\UnitEnum|null $navigationGroup = 'Account';
 
-    protected static ?int $navigationSort = 99;
+    protected static ?int $navigationSort = 1;
 
     public static function canAccess(): bool
     {
@@ -101,7 +102,7 @@ class YourPlan extends Page
 
         $toPay = $pending->map(fn (PlanInvoice $invoice) => Section::make("{$invoice->number()} · {$invoice->amount()}")
             ->description($invoice->kindLabel().' · due '.$invoice->due_at->format('j M Y')
-                .($invoice->proof_sent_at ? ' · payment sent '.$invoice->proof_sent_at->format('j M H:i').', waiting for Roumdoul to confirm' : ''))
+                .($invoice->proof_sent_at ? ' · payment sent '.$invoice->proof_sent_at->copy()->timezone(FilamentTimezone::get())->format('j M H:i').', waiting for Roumdoul to confirm' : ''))
             ->icon(Heroicon::OutlinedExclamationTriangle)
             ->iconColor($invoice->proof_sent_at ? 'gray' : 'warning')
             ->columns(['default' => 1, 'md' => 2])

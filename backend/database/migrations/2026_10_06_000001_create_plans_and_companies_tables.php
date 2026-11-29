@@ -75,7 +75,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('company_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('role', 20); // owner, manager, cashier, kitchen, waiter
+            $table->string('role', 20); // owner, manager, cashier, kitchen, waiter, stock
             // Hashed 4-6 digit PIN for manager approvals (voids, refunds) in Step 1.
             $table->string('pin_hash')->nullable();
             $table->boolean('is_active')->default(true);

@@ -54,26 +54,30 @@ Your own panel to run the business: plans and every restaurant on the platform.
 
 */app/{restaurant}*
 
-About 30 minutes for a small café. The dashboard shows what is still missing.
+About 30 minutes for a small café. The dashboard (**Today**) shows a checklist **Get ready to take QR orders**: six steps in order (Restaurant details, Branch, Menu, Tables & QR codes, Staff logins, First order). Each step opens the right screen, the next one is highlighted, and the list disappears once everything is done.
+
+**Finding your way**: the menu on the left follows the day: **Today** (dashboard), **Sales** (Orders, Daily sales, Cash shifts), **Menu**, **Stock**, **Setup** (Restaurant settings, Branches, Tables & QR codes, Staff), **Account** (Your plan). Press **Ctrl+K** (Cmd+K on a Mac) to search. Long forms are split into tabs (e.g. a branch: Details, Printing, Screens, Location); if something is wrong when you save, the tab with the problem opens and the field is marked in red. Every save shows a short message at the top of the screen. Leaving a form with unsaved changes asks first.
 
 1. **Register**: Sign up, then “Register your restaurant”: name, **logo** (required), short description, cover photo, **phone** (required), Telegram, first branch name, currency ($ or ៛), and tick **I agree to the Terms and conditions** (link opens the terms). The Roumdoul team gets your contacts and calls to help you set up.
-2. **Restaurant settings**: Menu (top left) → Restaurant settings:
-   - Logo, cover photo, short description shown on the customer menu
-   - **KHQR code picture** from your bank: printed on bills so customers can scan and pay
-   - Exchange rate (៛ per $1), VAT %, service charge %, whether prices already include VAT
-   - Telegram chat ID for alerts
-3. **Branch**: Restaurant → Branches → edit:
-   - **Business day ends at** (default 04:00): late sales count toward the evening before
-   - Printing: receipt header and footer, print kitchen tickets automatically
-   - Location: paste the Google Maps link of the shop (or tap “Use my current location” standing inside), then turn on **Only accept QR orders from inside the shop** with an allowed distance (150 m suits most shops)
+2. **Restaurant settings**: Setup → Restaurant settings (also in the restaurant menu, top left). Four tabs:
+   - **Profile**: name, phone, Telegram, email, short description shown on the customer menu
+   - **Pictures**: logo, cover photo, and the **KHQR code picture** from your bank (printed on bills so customers can scan and pay)
+   - **Money & tax**: currency, exchange rate (៛ per $1), VAT %, service charge %, whether prices already include VAT
+   - **Alerts**: Telegram chat ID, and when stock counts as Medium / Low before its use-by date
+3. **Branch**: Setup → Branches → tap the branch. Tabs:
+   - **Details**: name, code, phone, address, **Business day ends at** (default 04:00): late sales count toward the evening before
+   - **Printing**: receipt header and footer, print kitchen tickets automatically
+   - **Screens**: use the Kitchen and Bar screens or make those items at the counter
+   - **Location**: paste the Google Maps link of the shop (or tap “Use my current location” standing inside), then turn on **Only accept QR orders from inside the shop** with an allowed distance (150 m suits most shops)
 4. **Areas**: Branches → Areas & menu → add Indoor, Terrace, VIP…
-5. **Tables and QR codes**: Restaurant → Tables & QR codes → **Add many tables** (e.g. T1–T12). For each table: QR → download (SVG) → print and stick on the table. “Make new QR code” if one was copied.
+5. **Tables and QR codes**: Setup → Tables & QR codes → **Add many tables** (e.g. T1–T12). For each table: QR → download (SVG) → print and stick on the table. “Make new QR code” if one was copied.
 6. **Menu**: In this order:
    - Menu → Categories (Coffee, Tea, Food…)
    - Menu → Option groups (Size, Sugar level, Ice, Extras, Spice level) with extra prices
-   - Menu → Menu items: Khmer and English name, price, photo, category, which screen the ticket goes to (kitchen or bar), option groups, and **Goes well with** (up to 3 suggestions)
-7. **What each branch sells**: Branches → Areas & menu → Menu in this branch: switch items off, set a branch-only price, or mark sold out.
-8. **Staff**: Team → Staff → Add staff: name, email, password, role (owner, manager, cashier, kitchen, waiter), **manager PIN** for managers, and which **branches** they work at.
+   - Menu → Menu items, in four tabs: **Item** (Khmer and English name, category, price, description, photo), **Settings** (which screen the ticket goes to, shown on menu, branches that sell it, Chinese name, code), **Options & suggestions** (option groups and **Goes well with**, up to 3 suggestions), **Recipe** (what it uses from stock)
+   - **More than one branch?** Each category, option group and menu item has **Belongs to**. *Whole company* (owner only): every branch can sell it, only the owner changes it, and **Sold at** ticks the branches that sell it. *A branch*: only that branch has it and its manager can change it. Managers create items for their own branch only; they see company items but can only look at them (View). You choose it when you create the row; after that, Edit and View show it as a label and it cannot be changed. The list shows a **Belongs to** badge and filter. When a branch's own item sells well, the owner taps **⋯ → Make it a company item**, picks a company category and the branches. Recipe import (Menu items → Recipes) is owner only.
+7. **What each branch sells**: Branches → Areas & menu → Menu in this branch: switch items off, set a branch-only price, or mark sold out. A branch manager can do this for company items at their branch too.
+8. **Staff**: Setup → Staff → Add staff: name, email, password, role (owner, manager, cashier, kitchen, waiter), **manager PIN** for managers, and which **branches** they work at. A **manager** signs in to the same back office but sees only their branches (orders, reports, tables, staff, their branch's menu). Restaurant settings, Your plan and adding branches stay with the owner.
 9. **Floor plan (optional)**: On a tablet: `/staff` → Floor plan → draw the room, place each QR table, chairs, counter, walls. The cashier then sees busy / free tables on this plan.
 10. **Test before opening**: Scan a QR with your phone, order, watch it on the kitchen screen, serve it, pay it on the cashier screen, print the receipt, and check the dashboard.
 
@@ -87,7 +91,7 @@ No app and no login. Works on any phone browser, in Khmer or English.
 2. **Choose**: Browse categories or search. Tap an item, pick options (size, sugar…), add a note like “no onion”, set the quantity, Add to order.
 3. **Goes well with**: After adding, a small pop-up may suggest a pastry or side. Tap Add or No thanks.
 4. **Send the order**: Open the cart, check the total in $ and ៛, add a note for the whole order, Send order. If the shop checks location, the phone asks once to confirm the guest is inside.
-5. **Follow it**: “My orders” shows Received → Preparing → Ready → Served. More rounds can be ordered any time; they join the same table visit.
+5. **Follow it**: “My orders” shows Received → Preparing → Served. More rounds can be ordered any time; they join the same table visit.
 6. **Call waiter / request bill**: Buttons at the top. The waiter screen shows the call until it is handled.
 7. **Pay**: Pay the cashier (cash, KHQR from the printed bill, or card). The phone then shows “Paid, thank you!”.
 
@@ -100,18 +104,40 @@ A tablet or TV by the kitchen and another at the bar. Food goes to Kitchen, drin
 1. **Sign in**: `/staff` with the email and password from the manager, then pick Kitchen (or Bar, or All).
 2. **Turn on sound**: Tap “Turn on sound” once so new orders chime.
 3. **New order arrives**: Card shows table, order number, items with options and notes, and a timer (amber after 10 min, red after 15).
-4. **Start → Ready → Served**: Tap Start when cooking begins and Ready when it is done. The waiter and the customer see it straight away. No waiter free? Tap **Served** on the Ready card once the food is at the table (the waiter can do the same on their screen).
+4. **Start → Ready**: Tap Start when cooking begins and Ready when it is done. That's the last tap: the order counts as served and moves to **Done** for 10 minutes. The waiter and the customer see it straight away. Tapped Ready on the wrong order? Tap **Undo** on its Done card: it goes back to Preparing.
 5. **Print a ticket**: Printer button on a card, or turn on automatic kitchen tickets in the branch settings.
 
 ## Waiter
 
-*/staff → Waiter · New order*
+*/staff → Waiter* (**view only** for waiters)
 
-A phone in the waiter's pocket.
+A phone in the waiter's pocket. Waiters **see** everything below but change nothing: they can't take orders, clear calls, mark items sold out or move orders. The leader (Manage order → **Calls**) and the cashier clear calls; owners, managers and cashiers can also use the buttons on this screen.
 
-1. **Tables tab**: Three lists: **Calls** (calling waiter / wants the bill) → Done; **Ready to serve** → Served; **Being prepared** to answer “where is my food?”.
-2. **Take an order for a guest**: `/staff` → New order: choose the table, add items with options, send. It goes to the kitchen like a QR order (no location check).
+1. **Tables tab**: Three lists: **Calls** (calling waiter / wants the bill) → Done; **Just ready** (food finished in the last 10 minutes: take it to the table, no tap needed); **Being prepared** to answer “where is my food?”.
+2. **Take an order for a guest**: done by the leader on **Manage order** (or the cashier). Waiters tell the leader what the guest wants.
 3. **Sold out**: Sold out tab: tap an item to mark it sold out for today; customers can't order it anymore. Tap again when it's back.
+
+## Leader (busy times)
+
+*/staff → Manage order* (owners and managers)
+
+A tablet or laptop for the shift leader. One screen to look after a table from order to payment.
+
+0. **Calls**: the **Calls** button (orange with a count when a table calls) lists “Calling waiter” and “Wants the bill”. **Open table** jumps to it; **Done** clears the call. Tables that are calling show a bell on the table list. Bill calls also clear by themselves when the bill is paid.
+1. **Pick the table**: Search by table name, area, “busy” or “free”. Busy tables are green (orange when they asked for the bill) and show what they still owe.
+2. **Four parts on one screen**: New order, Kitchen, Bar and Cashier. On a big screen (at least 1280 × 820) you see all four: New order fills the left half from top to bottom, Kitchen and Bar sit side by side on the top right, Cashier below them; on a laptop, phone or tablet they are tabs at the top. Nothing scrolls: each part has its own search box and shows as many items as fit, with pages for the rest.
+3. **New order**: Search the menu or pick a category. **Quick order** (under the categories, always there, also while you search or pick a category) has the same best sellers with their usual choices as the New order screen: one tap adds them. Items without choices go into the order in one tap; items with choices open a small form. Send. Switching tables keeps a half-typed order (a dot on the table shows unsent items).
+4. **Kitchen / Bar**: This table's tickets, or tap **All tables** to see the whole queue. Search by table, order number or item. Start → Ready. Ready is the last step, so finished orders leave the list; a bar with **Undo** stays for 15 seconds in case it was the wrong order. Sent a wrong order (wrong item or table)? Tap **Cancel** on it while it is New or Preparing, pick or type a reason, and the whole order comes off the bill. If it is **Preparing**, also answer **Was it already made?**: **Not yet** puts the ingredients back in stock, **Already made** counts them as waste. Not possible once the table has paid: refund on the Cashier screen first.
+5. **Cashier**: The table's bill with every item, total and what is left to pay. Tap **Cash**, **KHQR** or **Card** to open the payment window (KHQR shows the restaurant's QR for the guest to scan), take the payment, check the **Confirm payment** summary and tap Confirm. **Discount** (same row) needs a manager PIN and a reason; tap × on a discount to remove it (PIN again) (when it is fully paid, tap **Print receipt** in the green Paid box). An orange note warns when an order is still being made; you can still take payment and print the bill or receipt. A shift must be open (start it on the Cashier screen). Discounts, voids and refunds stay on the Cashier screen.
+
+## History
+
+*/staff → History* (everyone; also a History button on the Cashier and Manage order screens)
+
+1. **Pick the day**: Today is shown first. Cashiers, waiters and kitchen see today and yesterday; owners and managers can pick any day (older reports: back office).
+2. **Bills** (owners, managers, cashiers): every bill of the day with table, time, how it was paid and the total, plus Paid / Open / Void counts. Search by bill number, table or item. Tap a bill to see its orders, discounts, payments (who took them, refunds) and **Print receipt again**.
+3. **Orders** (everyone): every order of the day, including cancelled ones with the reason and who cancelled. Search by order number, table, item or reason; filter In progress / Done / Cancelled.
+4. History only shows; to change a bill (discount, void, refund) use the Cashier screen.
 
 ## Cashier
 
@@ -123,11 +149,48 @@ A tablet or laptop at the counter, with an 80 mm receipt printer.
 2. **Tables**: Grid or floor plan: free / busy tables, amount so far, and a badge when a table wants the bill.
 3. **Open the bill**: Tap a table: orders, subtotal, service, VAT, total in $ and ៛. **Print bill for the table** (includes your KHQR picture).
 4. **Discount (if needed)**: Apply discount (% or $). A manager types their PIN and a reason; it's saved in the history.
-5. **Take payment**: Cash: enter what the customer gave in $ or ៛; change is calculated. KHQR or card: enter the amount (and the bank reference if you like). Part cash, part KHQR is fine.
+5. **Take payment** (you always get a **Confirm payment** summary first: amount, change, and whether the bill becomes fully paid; KHQR shows the restaurant's QR picture, uploaded in the back office restaurant profile): If an order on the bill is still being made, an orange note says which (e.g. “Order #10 is still being made”). Paying first is fine (common in cafés): the order still goes to the kitchen and finishes when it is marked Ready. Cash: enter what the customer gave in $ or ៛; change is calculated. KHQR or card: enter the amount (and the bank reference if you like). Part cash, part KHQR is fine.
 6. **Done**: When fully paid, the table becomes free and the customer's phone says thank you. Print receipt.
 7. **Mistakes**: Void bill (nothing paid yet) or Refund a payment: manager PIN and reason required.
 8. **Cash in / out**: Shift → Cash in or out with a reason (e.g. ice delivery, more small notes).
 9. **Close shift**: Count the drawer without seeing the expected amount (blind count). The difference is saved and shown to the owner.
+10. **Orders without the Kitchen or Bar screen**: if the owner switched a screen off for the branch (back office → Setup → Branches → Screens tab), or an item is set to **No preparation**, those items skip the screens and are made at the counter. An order with nothing for a screen goes straight to the bill marked **At counter** (stock is still taken). Wrong item? Open the bill, tap **Cancel** on that order, pick a reason and answer **Was it already made?** (Not yet = back in stock, Already made = waste). Possible until money is taken; after that, refund.
+11. **Type in an order** (*/staff → New order*, owners, managers, cashiers): Pick the table, or **Sale** at the top for walk-in and takeaway guests. Every branch has Sale (made by the system, no QR code, not in the back office Tables list). After **Send** on Sale the screen stays on Sale and shows **Sent, not paid yet** with **Take payment**: it opens the same bill as the Cashier screen (cash, KHQR, card, discount, receipt). Once paid, Sale is free for the next guest. Items sent before paying join the same bill, so take payment before serving the next guest. On a normal table, Send goes back to the table list. On a tablet or laptop the screen has three columns: **menu** (search, category tabs, items), **choices** for the item you tapped, and the **order** with the Send button. **Quick order** (top of the menu) is two rows of best sellers with the choices guests usually pick (e.g. Iced Khmer coffee · Small · Normal sugar); one tap puts it straight into the order. Row 1: the 3 best sellers of the last 3 months, then the 2 best of the last 30 days. Row 2: 2 best of the last 14 days, 1 of the last 7 days, 2 of yesterday and today. Each button has a small tag (3 months, 30 days, 14 days, 7 days, Today) and nothing shows twice. It stays pinned at the top while you scroll, search or pick a category. A new café sees menu items with their default choices until it has sales. The **+** on any item also adds it with its usual choices. Tapping the item itself shows its choices in the middle column; tap **Add**. Items without choices go in with one tap. Type a few letters and press Enter to add the first match. On a phone, choices open in a sheet and the order sits at the bottom.
+
+## Stock
+
+*/staff → Stock (stock keepers, managers, owners; cashiers and kitchen for daily work) · /app → Stock (owner: view only)*
+
+Stock goes down by itself when guests order, and back up if an order is cancelled before it was made (cancelled after it was made = waste). Needs a plan with **Stock** (otherwise the pages show "Locked"). **Staff do all the stock work on the staff screen; the owner only watches in the back office.** No manager PIN is needed (who may do what will come from owner-set permissions later).
+
+The staff Stock screen has four tabs: **Stock** (daily work), **Items** and **Suppliers** (stock keepers, managers, owners only) and **History**.
+
+**Setup (stock keeper or manager, once)**
+
+1. **Items → New item**: name, group, usual supplier. **Smallest unit** = what recipes use (g, ml or pcs are suggested, but you can type any unit, e.g. slice, sheet, ស្លឹក). Tap **Add a unit** for how you buy and count, smallest first: *1 bottle holds 1000 ml*, then *1 box holds 12 bottle*. Tick **Used when buying** on the unit you order in. kg, L and dozen fill in their size by themselves. The smallest unit can't change once stock has moved.
+2. **Minimum to keep**: below it the item shows in the Medium alert tab, below twice in Low.
+3. **Has a use-by date** + **Usually keeps (days)**: the use-by date fills in at every stock in.
+4. **Not in use (hide)**: hides an item everywhere. Items are never deleted, so history stays complete. An item still in a menu recipe can't be hidden: the owner takes it out of those recipes first (back office > Menu items).
+5. **Suppliers → New supplier**: name, contact, phone, Telegram. **Stopped buying** hides one from stock in.
+6. Lots of items? **Items → Excel**: export the items, fill them in Excel, import them back. Units are written like `bottle=1000; box=12 bottle (buy)`. A whole delivery can be imported the same way.
+7. Items and suppliers are shared by every branch; each branch keeps its own amounts.
+
+**Owner setup (back office, once)**
+
+1. **Menu → Menu items → edit → Recipe tab**: what ONE of the item uses, in any unit (30 ml milk, 1 cup, or 1 bottle). The cost of one and its % of the price show underneath. Lots of recipes? **Menu items → Recipes → Export / Import recipes**.
+2. **Menu → Option groups → each choice → Uses from stock**: what a choice adds ("Extra shot" 18 g beans), only on one item if needed ("Large" on Iced latte: 60 ml milk), or a swap (**Instead of**: oat milk instead of fresh milk).
+3. Give the person who receives deliveries the **Stock keeper** role on the Staff page. They only see the Stock screen.
+
+**Every day (staff screen /staff → Stock)**
+
+1. **Stock in**: tap the supplier: their last delivery fills in. Fix the amounts, cost and use-by dates (bought it in a unit the item does not have yet, like a gallon or a carton? Tap **+ Unit** next to the units: "1 carton holds 6 bottle"), **Add to stock**, then **Print labels** and stick one on each item.
+2. **Use first**: each item card says which batch to take first. Labels show the same batch code.
+3. **Waste**: item, amount, reason (expired, spilled, staff drink...). Expired batches have a **Throw away** button in the alerts.
+4. **Count**: type what is on the shelf in any mix of units (2 box + 3 bottle + 250 ml).
+5. **Alerts**: High (expired, out of stock), Medium (expires soon, below minimum), Low (expires within a week, running low). Days are set in the restaurant profile (**Stock alerts**).
+6. **History**: every change at this branch (sale, stock in, waste, count, cancelled order) with who did it; filter by item, type and dates.
+
+**Owner checks (/app → Stock, view only)**: **Stock dashboard**: stock value, used by sales, food cost %, waste, deliveries and count differences, each against the period before; daily use chart; most used items; the same alert tabs. **Stock movements** lists every change with who did it. **Export** gives Excel or CSV.
 
 ## Owner: every day
 
@@ -137,15 +200,15 @@ What to check and where.
 
 1. **Telegram**: Every new order arrives in your chat; a sales summary arrives after each branch's business day ends.
 2. **Dashboard**: Sales today, last 7 days, payment methods, best sellers, and what is still missing in setup.
-3. **Restaurant → Orders**: Every order with status and times. Cancel with a reason if needed.
-4. **Restaurant → Daily sales**: One row per branch per business day. **Export** orders, payments or items sold as a CSV file that opens in Excel (Khmer included).
-5. **Restaurant → Shifts**: Who opened and closed the drawer, expected vs counted cash, differences, cash in / out.
+3. **Sales → Orders**: Every order with status and times. Cancel with a reason if needed (an order being prepared also asks whether it was already made).
+4. **Sales → Daily sales**: One row per branch per business day. **Export** orders, payments or items sold as a CSV file that opens in Excel (Khmer included).
+5. **Sales → Cash shifts**: Who opened and closed the drawer, expected vs counted cash, differences, cash in / out. **View** shows the four numbers on top (expected, counted, difference in red when short, takings), then the drawer as a statement (opening + cash received − change ± cash in/out − refunds = expected, dollars and riel side by side), takings by method, and every cash in / out with its reason (searchable when there are many).
 6. **Menu changes**: Edit prices, photos and availability any time; customers see changes on their next scan.
-7. **Your plan** (owners only; Restaurant → Your plan): your plan, price and **Paid until**. A yellow bar at the top of every page shows when a payment is due, red when it is late.
+7. **Your plan** (owners only; Account → Your plan): your plan, price and **Paid until**. A yellow bar at the top of every page shows when a payment is due, red when it is late.
    - **To pay**: scan Roumdoul's ABA / KHQR shown there, then tap **I have paid** and add the screenshot. Roumdoul confirms, usually the same day.
    - **Change plan**: pick a plan and monthly / yearly and see the price. Under **Before you confirm** the window repeats the key terms of that change (what you pay now, refunds, renewal, late payment); tick **I agree** and press **Confirm**. Upgrade: pay only the difference for the days left; it starts once Roumdoul confirms the payment. Downgrade: starts at your next renewal, no refund (**Keep my plan** cancels it). For pay-per-order plans, call Roumdoul.
    - **Late payment**: 3 days after the due date the back office becomes read-only until you pay. Orders, staff screens and QR codes keep working.
-   - **Locked features**: things your plan doesn't include show "Locked. Available on the Pro plan" (printing settings, CSV export, Telegram alerts, "Goes well with"). Staff and guests simply don't see them. Upgrade and they come back with everything you set before.
+   - **Locked features**: things your plan doesn't include show a yellow **Locked: not in your plan** box with the plan that has it and a **See plans** button (printing settings, CSV export, Telegram alerts, "Goes well with", recipes). Staff and guests simply don't see them. Upgrade and they come back with everything you set before.
 
 ## When something goes wrong
 
@@ -195,11 +258,15 @@ Blocking in /admin → Users signs the person out of every screen at once. A res
 
 ### A manager forgot their PIN
 
-Owner: Team → Staff → edit that person → type a new Manager PIN.
+Owner: Setup → Staff → edit that person → type a new Manager PIN.
 
 ### XAMPP MySQL stops with “shutdown unexpectedly”
 
 Stop XAMPP, rename `C:\xampp\mysql\data` to `data_old`, create a new `data` folder, copy everything from `C:\xampp\mysql\backup` into it, then copy your `roumdoul_order` database folder back from data\_old.
+
+### Stock looks wrong
+
+Tap the item on the staff Stock screen, or use the **History** tab (owners: **Stock movements** in the back office): every change is listed with the order, batch and person. Common causes: no recipe on a menu item (nothing is taken out), a recipe typed in the wrong unit (1 bottle instead of 1 ml), or a delivery not entered. Fix the recipe, then **Count** the item once to set it right. Stock below zero means sales came before the delivery was entered; the next stock in covers it.
 
 ### Numbers in a report look wrong
 

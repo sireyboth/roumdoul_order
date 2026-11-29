@@ -68,7 +68,7 @@ class MenuAvailabilityRelationManager extends RelationManager
             ])
             ->filters([
                 SelectFilter::make('category')
-                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->orderBy('sort_order')->pluck('name_en', 'id'))
+                    ->options(fn () => Category::query()->where('company_id', Tenant::id())->forBranch($this->getOwnerRecord()->getKey())->orderBy('sort_order')->pluck('name_en', 'id'))
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
                         ? $query->whereHas('menuItem', fn (Builder $q) => $q->where('category_id', $data['value']))
                         : $query),

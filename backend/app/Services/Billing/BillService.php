@@ -155,6 +155,17 @@ class BillService
 
             $this->recalculate($bill);
 
+            // A fixed amount bigger than the bill is almost always a typo ($20 for $2.0). It used to be
+            // cut down to the bill and settle it as free without a word; a full comp must be 100% on purpose.
+            $applied = (int) $adjustment->fresh()->amount;
+            if ($type === 'fixed' && $applied < $value) {
+                throw ValidationException::withMessages(['value' => sprintf(
+                    'The discount (%s) is more than the bill (%s). Check the amount. To give the whole bill free, use 100%%.',
+                    Money::format($value, $bill->currency),
+                    Money::format($applied, $bill->currency),
+                )]);
+            }
+
             // Money already taken cannot be discounted away: refund first.
             if ($bill->paid_total > $bill->total) {
                 throw ValidationException::withMessages(['value' => 'This discount is more than what is left to pay. Refund a payment first.']);
@@ -335,6 +346,20 @@ class BillService
             ]);
 
             $this->closeSession($bill, $by);
+
+            // Orders still waiting or cooking stop too, or the kitchen keeps making food for a
+            // voided table. Not started: stock goes back. Being prepared: counted as waste
+            // (cooking had begun). Served food is left as it is.
+            Order::query()
+                ->where('table_session_id', $bill->table_session_id)
+                ->whereIn('status', [OrderStatus::Placed->value, OrderStatus::Accepted->value, OrderStatus::Preparing->value])
+                ->get()
+                ->each(fn (Order $order) => $order->moveTo(
+                    OrderStatus::Cancelled,
+                    $by,
+                    mb_substr("Bill #{$bill->number} voided: ".trim($reason), 0, 255),
+                    $order->needsMadeAnswer() ? true : null,
+                ));
 
             DailySales::queue($bill->branch_id, $bill->business_date->toDateString());
 

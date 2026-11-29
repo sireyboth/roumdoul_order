@@ -1,0 +1,878 @@
+/*
+ * Roumdoul back office look (/app and /admin).
+ *
+ * Plain CSS, no build step: loaded after Filament through a render hook (App\Filament\Shared\BackOfficeLook).
+ * Filament's own CSS lives inside @layer, so these unlayered rules win without !important.
+ * Only Filament colour variables are used (--primary-600, --gray-200, ...), so each panel's colours
+ * and light/dark mode (".dark" on <html>) just work.
+ *
+ * Goals: calm canvas with clear white cards, readable text (Khmer needs room), obvious states
+ * (active menu item, errors, toasts), and less vertical space wasted so pages scroll less.
+ */
+
+:root {
+    --ro-radius: 14px;
+    --ro-radius-sm: 10px;
+    --ro-canvas: #f3f5f4;
+    --ro-card: #ffffff;
+    --ro-line: rgb(15 23 42 / 0.08);
+    --ro-line-strong: rgb(15 23 42 / 0.14);
+    --ro-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 6px -2px rgb(16 24 40 / 0.06);
+    --ro-shadow-pop: 0 18px 40px -12px rgb(16 24 40 / 0.28), 0 4px 10px -4px rgb(16 24 40 / 0.1);
+    --ro-muted: var(--gray-500);
+}
+
+.dark {
+    --ro-canvas: var(--gray-950);
+    --ro-card: var(--gray-900);
+    --ro-line: rgb(255 255 255 / 0.08);
+    --ro-line-strong: rgb(255 255 255 / 0.16);
+    --ro-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+    --ro-shadow-pop: 0 18px 40px -12px rgb(0 0 0 / 0.6);
+    --ro-muted: var(--gray-400);
+}
+
+/* ---------- Canvas and text ---------- */
+
+.fi-body {
+    background-color: var(--ro-canvas);
+    /* Khmer script has tall marks above and below: a little more line height keeps it readable. */
+    line-height: 1.55;
+}
+
+/* Less empty space above and between blocks = less scrolling, still room to breathe. */
+.fi-main {
+    padding-block: 1.25rem 2rem;
+}
+
+.fi-page-content {
+    row-gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+    .fi-main {
+        padding-block: 1.5rem 2.5rem;
+    }
+}
+
+/* ---------- Page header ---------- */
+
+.fi-header-heading {
+    font-size: 1.5rem;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.fi-header-subheading {
+    color: var(--ro-muted);
+    font-size: 0.9375rem;
+    margin-top: 0.25rem;
+    max-width: 60rem;
+}
+
+@media (min-width: 1024px) {
+    .fi-header-heading {
+        font-size: 1.75rem;
+    }
+}
+
+/* ---------- Top bar ---------- */
+
+.fi-topbar {
+    background-color: color-mix(in oklab, var(--ro-card) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+    box-shadow: 0 1px 0 var(--ro-line);
+}
+
+/* ---------- Sidebar ---------- */
+
+@media (min-width: 1024px) {
+    .fi-sidebar {
+        background-color: var(--ro-card);
+        box-shadow: 1px 0 0 var(--ro-line);
+    }
+}
+
+.fi-sidebar-nav {
+    padding-block: 1rem;
+}
+
+.fi-sidebar-nav-groups {
+    row-gap: 1.25rem;
+}
+
+/* Group titles: small, calm, clearly different from the links under them. */
+.fi-sidebar-group-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ro-muted);
+}
+
+.fi-sidebar-item-btn {
+    border-radius: var(--ro-radius-sm);
+    padding-block: 0.5rem;
+    position: relative;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.fi-sidebar-item-label {
+    font-weight: 500;
+}
+
+/* "You are here": tinted pill, bold label and a bar on the left. Easy to spot at a glance. */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: color-mix(in oklab, var(--primary-500) 13%, transparent);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -0.75rem;
+    top: 0.45rem;
+    bottom: 0.45rem;
+    width: 4px;
+    border-radius: 999px;
+    background-color: var(--primary-600);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label {
+    color: var(--primary-700);
+    font-weight: 700;
+}
+
+.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label {
+    color: var(--primary-300);
+}
+
+.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+    background-color: var(--primary-400);
+}
+
+/* ---------- Cards: sections, tables, widgets ---------- */
+
+.fi-section:not(.fi-section-not-contained),
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat,
+.fi-wi-chart > .fi-section {
+    border-radius: var(--ro-radius);
+    background-color: var(--ro-card);
+    box-shadow: 0 0 0 1px var(--ro-line), var(--ro-shadow);
+}
+
+.fi-section-header-heading {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.fi-section-header-description {
+    color: var(--ro-muted);
+    line-height: 1.5;
+}
+
+/* Inside a modal: flat cards (the modal itself is the raised layer). */
+.fi-modal .fi-section:not(.fi-section-not-contained) {
+    box-shadow: 0 0 0 1px var(--ro-line);
+}
+
+/* ---------- Tables ---------- */
+
+.fi-ta-header-cell {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ro-muted);
+    background-color: color-mix(in oklab, var(--gray-500) 5%, transparent);
+}
+
+.fi-ta-row {
+    transition: background-color 0.12s ease;
+}
+
+.fi-ta-row:hover {
+    background-color: color-mix(in oklab, var(--primary-500) 5%, transparent);
+}
+
+.fi-ta-empty-state-heading {
+    font-size: 1.0625rem;
+    font-weight: 700;
+}
+
+.fi-ta-empty-state-description {
+    color: var(--ro-muted);
+    max-width: 28rem;
+    margin-inline: auto;
+}
+
+.fi-ta-empty-state-icon-bg {
+    background-color: color-mix(in oklab, var(--primary-500) 12%, transparent);
+}
+
+.fi-ta-empty-state-icon-bg .fi-icon {
+    color: var(--primary-600);
+}
+
+/* ---------- Buttons and badges ---------- */
+
+.fi-btn {
+    border-radius: var(--ro-radius-sm);
+    font-weight: 600;
+}
+
+.fi-badge {
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+/* ---------- Form fields ---------- */
+
+.fi-fo-field-label-content {
+    font-weight: 600;
+}
+
+.fi-input-wrp {
+    border-radius: var(--ro-radius-sm);
+    transition: box-shadow 0.15s ease;
+}
+
+/* Errors: red border, light red fill, a warning sign before the message. Hard to miss. */
+.fi-input-wrp.fi-invalid {
+    background-color: color-mix(in oklab, var(--danger-500) 5%, var(--ro-card));
+}
+
+.fi-fo-field-wrp-error-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    font-weight: 600;
+    color: var(--danger-600);
+    animation: ro-shake 0.35s ease 1;
+}
+
+.fi-fo-field-wrp-error-message::before {
+    content: "!";
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.15rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+    background-color: var(--danger-600);
+}
+
+.dark .fi-fo-field-wrp-error-message {
+    color: var(--danger-400);
+}
+
+@keyframes ro-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+}
+
+/* ---------- Tabs (used to split long forms instead of scrolling) ---------- */
+
+.fi-tabs {
+    border-radius: var(--ro-radius-sm);
+}
+
+.fi-tabs-item {
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.fi-tabs-item.fi-active {
+    background-color: color-mix(in oklab, var(--primary-500) 12%, transparent);
+}
+
+.fi-tabs-item.fi-active .fi-tabs-item-label,
+.fi-tabs-item.fi-active .fi-icon {
+    color: var(--primary-700);
+}
+
+.dark .fi-tabs-item.fi-active .fi-tabs-item-label,
+.dark .fi-tabs-item.fi-active .fi-icon {
+    color: var(--primary-300);
+}
+
+.fi-sc-tabs .fi-sc-tabs-tab.fi-active {
+    margin-top: 1rem;
+}
+
+/* ---------- Modals ---------- */
+
+.fi-modal-window {
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px var(--ro-line), var(--ro-shadow-pop);
+}
+
+.fi-modal-heading {
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+/* Sticky header and footer (set in BackOfficeLook): a clear line so the Save bar reads as fixed. */
+.fi-modal-has-sticky-header .fi-modal-header {
+    box-shadow: 0 1px 0 var(--ro-line);
+}
+
+.fi-modal-has-sticky-footer .fi-modal-footer {
+    box-shadow: 0 -1px 0 var(--ro-line);
+    background-color: color-mix(in oklab, var(--ro-card) 94%, transparent);
+    backdrop-filter: blur(6px);
+}
+
+/* ---------- Toasts (Filament notifications) ---------- */
+/* Same idea as the staff screens: card at the top, coloured edge, icon, close button, time bar.
+   Filament only colours the icon of a ->success() / ->danger() toast, so the edge colour comes from its status class. */
+
+.fi-no-notification { --ro-toast: var(--gray-400); }
+.fi-no-notification.fi-status-success { --ro-toast: var(--success-500); }
+.fi-no-notification.fi-status-danger { --ro-toast: var(--danger-500); }
+.fi-no-notification.fi-status-warning { --ro-toast: var(--warning-500); }
+.fi-no-notification.fi-status-info { --ro-toast: var(--info-500); }
+
+.fi-no-notification:not(.fi-inline) {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--ro-radius);
+    background-color: var(--ro-card);
+    box-shadow: 0 0 0 1px var(--ro-line), var(--ro-shadow-pop);
+    border-inline-start: 5px solid var(--ro-toast);
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-body {
+    color: var(--ro-muted);
+}
+
+.fi-no-notification:not(.fi-inline) .fi-no-notification-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+/* Time bar: Filament's default toast stays 6 seconds and pauses on hover; so does the bar. */
+.fi-no-notification:not(.fi-inline)::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 3px;
+    background-color: var(--ro-toast);
+    opacity: 0.55;
+    transform-origin: left;
+    animation: ro-toast-time 6s linear forwards;
+}
+
+.fi-no-notification:not(.fi-inline):hover::after,
+.fi-no-notification:not(.fi-inline):focus-within::after {
+    animation-play-state: paused;
+}
+
+/* Error toasts may stay until closed (e.g. "read-only"), so they get no time bar. */
+.fi-no-notification.fi-status-danger::after {
+    display: none;
+}
+
+@keyframes ro-toast-time {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+/* ---------- Callouts ("Locked", tips) ---------- */
+
+.fi-callout {
+    border-radius: var(--ro-radius);
+}
+
+.fi-callout-heading {
+    font-weight: 700;
+}
+
+/* ---------- Stats on the dashboard ---------- */
+
+.fi-wi-stats-overview-stat-label {
+    font-weight: 600;
+    color: var(--ro-muted);
+}
+
+.fi-wi-stats-overview-stat-value {
+    letter-spacing: -0.02em;
+}
+
+/* ---------- Roumdoul blocks (Blade views in resources/views/filament) ---------- */
+
+/* Banner at the top of the page: plan payment, read-only, ... */
+.ro-banner {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    border-radius: var(--ro-radius);
+    padding: 0.875rem 1rem;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    border-inline-start: 5px solid var(--ro-banner-edge);
+    background-color: var(--ro-banner-bg);
+    color: var(--ro-banner-text);
+    box-shadow: 0 0 0 1px var(--ro-line);
+}
+
+.ro-banner svg {
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin-top: 0.05rem;
+    color: var(--ro-banner-edge);
+}
+
+.ro-banner strong {
+    font-weight: 700;
+}
+
+.ro-banner a {
+    display: inline-flex;
+    margin-top: 0.5rem;
+    border-radius: var(--ro-radius-sm);
+    padding: 0.375rem 0.75rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+    color: #fff;
+    background-color: var(--ro-banner-edge);
+}
+
+.ro-banner--danger { --ro-banner-edge: var(--danger-600); --ro-banner-bg: var(--danger-50); --ro-banner-text: var(--danger-900); }
+.ro-banner--warning { --ro-banner-edge: var(--warning-500); --ro-banner-bg: var(--warning-50); --ro-banner-text: var(--warning-900); }
+.dark .ro-banner--danger { --ro-banner-bg: color-mix(in oklab, var(--danger-500) 14%, var(--gray-900)); --ro-banner-text: var(--danger-100); }
+.dark .ro-banner--warning { --ro-banner-bg: color-mix(in oklab, var(--warning-500) 14%, var(--gray-900)); --ro-banner-text: var(--warning-100); }
+
+.ro-banner-wrap {
+    padding: 1rem 1rem 0;
+}
+
+@media (min-width: 768px) { .ro-banner-wrap { padding: 1.25rem 1.5rem 0; } }
+@media (min-width: 1024px) { .ro-banner-wrap { padding: 1.5rem 2rem 0; } }
+
+/* Setup checklist on the dashboard (SetupChecklist widget). */
+.ro-setup {
+    border-radius: var(--ro-radius);
+    background-color: var(--ro-card);
+    box-shadow: 0 0 0 1px var(--ro-line), var(--ro-shadow);
+    padding: 1.25rem;
+}
+
+.ro-setup-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.ro-setup-title {
+    font-size: 1.0625rem;
+    font-weight: 700;
+}
+
+.ro-setup-sub {
+    color: var(--ro-muted);
+    font-size: 0.875rem;
+}
+
+.ro-progress {
+    height: 0.5rem;
+    border-radius: 999px;
+    background-color: color-mix(in oklab, var(--gray-500) 15%, transparent);
+    overflow: hidden;
+    margin-top: 0.875rem;
+}
+
+.ro-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--primary-600);
+    transition: width 0.4s ease;
+}
+
+.ro-steps {
+    display: grid;
+    gap: 0.625rem;
+    margin-top: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+}
+
+.ro-step {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    border-radius: var(--ro-radius-sm);
+    padding: 0.75rem 0.875rem;
+    box-shadow: inset 0 0 0 1px var(--ro-line);
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+a.ro-step:hover {
+    box-shadow: inset 0 0 0 1px var(--primary-500);
+    background-color: color-mix(in oklab, var(--primary-500) 5%, transparent);
+}
+
+.ro-step-mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--ro-muted);
+    box-shadow: inset 0 0 0 2px var(--ro-line-strong);
+}
+
+.ro-step-mark svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.ro-step--done .ro-step-mark {
+    color: #fff;
+    background-color: var(--success-600);
+    box-shadow: none;
+}
+
+.ro-step--next {
+    box-shadow: inset 0 0 0 2px var(--primary-500);
+    background-color: color-mix(in oklab, var(--primary-500) 6%, transparent);
+}
+
+.ro-step--next .ro-step-mark {
+    color: #fff;
+    background-color: var(--primary-600);
+    box-shadow: none;
+}
+
+.ro-step-name {
+    font-weight: 700;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+}
+
+.ro-step--done .ro-step-name {
+    color: var(--ro-muted);
+}
+
+.ro-step-hint {
+    color: var(--ro-muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    margin-top: 0.125rem;
+}
+
+.ro-step-go {
+    display: inline-block;
+    margin-top: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--primary-700);
+}
+
+.dark .ro-step-go {
+    color: var(--primary-300);
+}
+
+/* ---------- Detail modals (components/ro/*.blade.php) ---------- */
+/* Facts strip, big numbers, real tables. Used by the shift and order "View" modals. */
+
+.ro-detail {
+    display: grid;
+    gap: 1rem;
+}
+
+.ro-detail-cols {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (min-width: 900px) {
+    .ro-detail-cols { grid-template-columns: 1fr 1fr; }
+    .ro-detail-cols--wide-left { grid-template-columns: 2fr 1fr; }
+}
+
+/* Facts: one compact strip, label small and grey above the value. */
+.ro-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem 1.25rem;
+    margin: 0;
+    padding: 0.875rem 1rem;
+    border-radius: var(--ro-radius);
+    background-color: color-mix(in oklab, var(--gray-500) 6%, transparent);
+}
+
+.ro-fact dt {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ro-muted);
+}
+
+.ro-fact dd {
+    margin: 0.125rem 0 0;
+    font-weight: 600;
+    font-size: 0.9375rem;
+}
+
+.ro-fact-sub {
+    display: block;
+    font-weight: 400;
+    font-size: 0.8125rem;
+    color: var(--ro-muted);
+}
+
+/* Big numbers. */
+.ro-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem;
+}
+
+.ro-stat {
+    border-radius: var(--ro-radius);
+    padding: 0.875rem 1rem;
+    box-shadow: inset 0 0 0 1px var(--ro-line);
+    border-top: 4px solid var(--ro-stat-edge, var(--ro-line-strong));
+}
+
+.ro-stat-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ro-muted);
+}
+
+.ro-stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin-top: 0.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ro-stat-sub {
+    font-size: 0.8125rem;
+    color: var(--ro-muted);
+    margin-top: 0.125rem;
+}
+
+.ro-stat.ro-tone-success { --ro-stat-edge: var(--success-500); }
+.ro-stat.ro-tone-warning { --ro-stat-edge: var(--warning-500); }
+.ro-stat.ro-tone-danger { --ro-stat-edge: var(--danger-500); }
+.ro-stat.ro-tone-success .ro-stat-value { color: var(--success-700); }
+.ro-stat.ro-tone-warning .ro-stat-value { color: var(--warning-700); }
+.ro-stat.ro-tone-danger .ro-stat-value { color: var(--danger-600); }
+.ro-stat.ro-tone-muted .ro-stat-value { color: var(--ro-muted); }
+.dark .ro-stat.ro-tone-success .ro-stat-value { color: var(--success-400); }
+.dark .ro-stat.ro-tone-warning .ro-stat-value { color: var(--warning-400); }
+.dark .ro-stat.ro-tone-danger .ro-stat-value { color: var(--danger-400); }
+
+/* Data table. */
+.ro-dt {
+    border-radius: var(--ro-radius);
+    box-shadow: inset 0 0 0 1px var(--ro-line);
+    overflow: hidden;
+}
+
+.ro-dt-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--ro-line);
+}
+
+.ro-dt-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ro-dt-count {
+    border-radius: 999px;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    color: var(--ro-muted);
+    background-color: color-mix(in oklab, var(--gray-500) 12%, transparent);
+}
+
+.ro-dt-search {
+    width: 12rem;
+    max-width: 100%;
+    border-radius: var(--ro-radius-sm);
+    border: 1px solid var(--ro-line-strong);
+    background-color: transparent;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    color: inherit;
+}
+
+.ro-dt-search:focus {
+    outline: 2px solid var(--primary-500);
+    outline-offset: -1px;
+}
+
+.ro-dt-scroll {
+    overflow-x: auto;
+}
+
+.ro-dt-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.ro-dt-table th {
+    text-align: start;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ro-muted);
+    padding: 0.5rem 1rem;
+    background-color: color-mix(in oklab, var(--gray-500) 5%, transparent);
+    white-space: nowrap;
+}
+
+.ro-dt-table td {
+    padding: 0.625rem 1rem;
+    border-top: 1px solid var(--ro-line);
+    vertical-align: top;
+}
+
+.ro-dt-table tbody tr:hover td {
+    background-color: color-mix(in oklab, var(--primary-500) 4%, transparent);
+}
+
+.ro-dt-table tfoot td {
+    font-weight: 700;
+    border-top: 2px solid var(--ro-line-strong);
+    background-color: color-mix(in oklab, var(--gray-500) 5%, transparent);
+}
+
+.ro-dt-end {
+    text-align: end !important;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.ro-dt-sub {
+    display: block;
+    font-size: 0.8125rem;
+    color: var(--ro-muted);
+}
+
+.ro-dt-strong { font-weight: 700; }
+.ro-dt-table .ro-tone-muted { color: var(--ro-muted); }
+.ro-dt-table .ro-tone-success { color: var(--success-700); }
+.ro-dt-table .ro-tone-danger { color: var(--danger-600); }
+.ro-dt-table .ro-tone-warning { color: var(--warning-700); }
+.dark .ro-dt-table .ro-tone-success { color: var(--success-400); }
+.dark .ro-dt-table .ro-tone-danger { color: var(--danger-400); }
+.dark .ro-dt-table .ro-tone-warning { color: var(--warning-400); }
+
+.ro-dt-empty {
+    text-align: center;
+    color: var(--ro-muted);
+    padding: 1.25rem 1rem !important;
+}
+
+.ro-dt-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--ro-line);
+    font-size: 0.8125rem;
+    color: var(--ro-muted);
+}
+
+.ro-dt-pager-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ro-dt-pager button {
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--ro-radius-sm);
+    font-size: 1.125rem;
+    line-height: 1;
+    box-shadow: inset 0 0 0 1px var(--ro-line-strong);
+    color: inherit;
+}
+
+.ro-dt-pager button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* Columns hidden on small screens ('from' => 'sm' | 'md'). */
+@media (max-width: 639px) { .ro-dt-from-sm { display: none; } }
+@media (max-width: 767px) { .ro-dt-from-md { display: none; } }
+
+/* A note or reason inside a detail modal. */
+.ro-note {
+    border-radius: var(--ro-radius-sm);
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+    border-inline-start: 4px solid var(--ro-note-edge, var(--gray-400));
+    background-color: color-mix(in oklab, var(--ro-note-edge, var(--gray-400)) 8%, transparent);
+}
+
+.ro-note strong { font-weight: 700; }
+.ro-note--danger { --ro-note-edge: var(--danger-500); }
+.ro-note--info { --ro-note-edge: var(--info-500); }
+
+/* Phones: the header already says "3 of 6 done", so finished steps go away and the list stays short. */
+@media (max-width: 639px) {
+    .ro-step--done {
+        display: none;
+    }
+}
+
+/* Read by screen readers only. */
+.ro-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* Respect "reduce motion" on the device. */
+@media (prefers-reduced-motion: reduce) {
+    .fi-fo-field-wrp-error-message,
+    .fi-no-notification::after {
+        animation: none !important;
+    }
+}

@@ -20,11 +20,12 @@ enum Feature: string implements HasLabel
     case Combos = 'combos';
     case Kiosk = 'kiosk';
     case MultiBranchReports = 'multi_branch_reports';
+    case Inventory = 'inventory';
 
     public function isBuilt(): bool
     {
         return match ($this) {
-            self::Telegram, self::Printing, self::Export, self::Upsell => true,
+            self::Telegram, self::Printing, self::Export, self::Upsell, self::Inventory => true,
             // Step 2 (docs/step2-features.md).
             self::KhqrAuto, self::Combos, self::Kiosk, self::MultiBranchReports => false,
         };
@@ -42,6 +43,7 @@ enum Feature: string implements HasLabel
             self::Combos => 'Combo and set menus',
             self::Kiosk => 'Self-order kiosk mode',
             self::MultiBranchReports => 'Compare branches side by side',
+            self::Inventory => 'Stock, recipes and automatic stock deduction',
         };
     }
 }

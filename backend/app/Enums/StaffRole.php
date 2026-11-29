@@ -11,6 +11,7 @@ enum StaffRole: string implements HasLabel
     case Cashier = 'cashier';
     case Kitchen = 'kitchen';
     case Waiter = 'waiter';
+    case Stock = 'stock';
 
     public function getLabel(): string
     {
@@ -20,6 +21,7 @@ enum StaffRole: string implements HasLabel
             self::Cashier => 'Cashier',
             self::Kitchen => 'Kitchen',
             self::Waiter => 'Waiter',
+            self::Stock => 'Stock keeper',
         };
     }
 

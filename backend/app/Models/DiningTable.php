@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToCompany;
 use App\Services\MenuBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -13,13 +14,16 @@ class DiningTable extends Model
 {
     use Auditable, BelongsToCompany;
 
-    protected $fillable = ['company_id', 'branch_id', 'table_area_id', 'name', 'seats', 'is_active', 'sort_order'];
+    /** Name of the counter table every branch gets (see Branch::counterTable()). */
+    public const COUNTER_NAME = 'Sale';
+
+    protected $fillable = ['company_id', 'branch_id', 'table_area_id', 'name', 'seats', 'is_active', 'is_counter', 'sort_order'];
 
     protected $hidden = ['qr_token'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_counter' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -33,10 +37,28 @@ class DiningTable extends Model
             }
         });
 
+        // The counter table belongs to the system: never renamed, switched off or removed.
+        static::updating(function (self $table) {
+            if ($table->getOriginal('is_counter') && ($table->isDirty('name') || $table->isDirty('is_counter') || ($table->isDirty('is_active') && ! $table->is_active))) {
+                throw new \DomainException('The Sale table is made by the system and cannot be changed.');
+            }
+        });
+        static::deleting(function (self $table) {
+            if ($table->is_counter) {
+                throw new \DomainException('The Sale table is made by the system and cannot be removed.');
+            }
+        });
+
         // The cached token lookup must not outlive a change to the table.
         $forget = fn (self $table) => MenuBuilder::forgetToken($table->getOriginal('qr_token') ?? $table->qr_token);
         static::updated($forget);
         static::deleted($forget);
+    }
+
+    /** Tables guests sit at (everything except the counter "Sale" table). */
+    public function scopeSeated(Builder $query): Builder
+    {
+        return $query->where('is_counter', false);
     }
 
     /** 24 random letters and digits: impossible to guess, short enough for a QR code. */

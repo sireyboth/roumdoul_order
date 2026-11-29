@@ -46,12 +46,13 @@ class MenuBuilder
         $ids = Cache::remember(self::tokenCacheKey($token), 600, function () use ($token) {
             $table = DiningTable::query()
                 ->where('qr_token', $token)
-                ->first(['id', 'company_id', 'branch_id', 'table_area_id', 'name', 'is_active']);
+                ->first(['id', 'company_id', 'branch_id', 'table_area_id', 'name', 'is_active', 'is_counter']);
 
-            return $table?->only(['id', 'company_id', 'branch_id', 'table_area_id', 'name', 'is_active']);
+            return $table?->only(['id', 'company_id', 'branch_id', 'table_area_id', 'name', 'is_active', 'is_counter']);
         });
 
-        if (! $ids || ! $ids['is_active']) {
+        // The counter "Sale" table is for staff only: guests can never open it.
+        if (! $ids || ! $ids['is_active'] || ! empty($ids['is_counter'])) {
             return null;
         }
 
@@ -155,8 +156,10 @@ class MenuBuilder
             ->get(['menu_item_id', 'is_available', 'price', 'sold_out_until'])
             ->keyBy('menu_item_id');
 
+        // Company items + this branch's own (never another branch's).
         $items = MenuItem::query()
             ->where('company_id', $company->id)
+            ->forBranch($branchId)
             ->where('is_active', true)
             ->with([
                 'optionGroups.options' => fn ($q) => $q->where('is_active', true),
@@ -171,6 +174,7 @@ class MenuBuilder
 
         $categories = Category::query()
             ->where('company_id', $company->id)
+            ->forBranch($branchId)
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get()

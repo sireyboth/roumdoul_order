@@ -47,7 +47,9 @@ class StaffResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Team';
+    protected static string|UnitEnum|null $navigationGroup = 'Setup';
+
+    protected static ?int $navigationSort = 3;
 
     public static function canCreate(): bool
     {

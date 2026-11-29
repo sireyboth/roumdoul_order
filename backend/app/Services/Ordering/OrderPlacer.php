@@ -3,6 +3,7 @@
 namespace App\Services\Ordering;
 
 use App\Enums\OrderStatus;
+use App\Enums\Station;
 use App\Models\Branch;
 use App\Models\BranchMenuItem;
 use App\Models\Company;
@@ -12,6 +13,7 @@ use App\Models\Order;
 use App\Models\TableSession;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Stock\StockService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +75,12 @@ class OrderPlacer
                     ->whereDate('business_date', $businessDate)
                     ->max('number') + 1;
 
+                // Lines whose screen this branch doesn't use (or "No preparation" items) skip the
+                // screens. With nothing left for a screen, the order is finished right away and goes
+                // straight to the cashier's bill.
+                $priced = $priced->map(fn (array $line) => ['station' => $branch->screenFor(Station::from($line['station']))->value] + $line);
+                $skipsScreens = $priced->every(fn (array $line) => $line['station'] === Station::Counter->value);
+
                 $order = Order::query()->create([
                     'company_id' => $company->id,
                     'branch_id' => $branch->id,
@@ -80,7 +88,10 @@ class OrderPlacer
                     'table_session_id' => $session->id,
                     'number' => $number,
                     'business_date' => $businessDate,
-                    'status' => OrderStatus::Placed,
+                    'status' => $skipsScreens ? OrderStatus::Served : OrderStatus::Placed,
+                    'skips_screens' => $skipsScreens,
+                    'ready_at' => $skipsScreens ? now() : null,
+                    'served_at' => $skipsScreens ? now() : null,
                     'source' => $placedBy ? 'waiter' : 'qr',
                     'placed_by_user_id' => $placedBy?->id,
                     'idempotency_key' => $idempotencyKey,
@@ -92,6 +103,10 @@ class OrderPlacer
                 foreach ($priced as $line) {
                     $order->items()->create($line + ['company_id' => $company->id]);
                 }
+
+                // Recipes come out of stock now (same transaction: all or nothing).
+                $order->setRelation('branch', $branch);
+                app(StockService::class)->deductForOrder($order);
 
                 AuditLogger::record('order.placed', $order, [
                     'number' => $number,
@@ -146,6 +161,7 @@ class OrderPlacer
 
         $items = MenuItem::query()
             ->where('company_id', $company->id)
+            ->forBranch($branch->id) // another branch's own item is not on this menu
             ->whereIn('id', $itemIds)
             ->with(['optionGroups.options'])
             ->get()

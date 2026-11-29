@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Enums\StaffRole;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Filament\App\Resources\Shifts\Pages\ListShifts;
@@ -75,6 +76,20 @@ class BackOfficeAccessTest extends TestCase
 
         $this->assertSame('cancelled', $order->fresh()->status->value);
         $this->assertSame('Kitchen ran out', $order->fresh()->cancel_reason);
+
+        // Being prepared: the form also asks whether it was already made.
+        $started = app(OrderPlacer::class)->place($table, [['menu_item_id' => $rice->id, 'quantity' => 1]]);
+        $started->moveTo(OrderStatus::Preparing);
+
+        Livewire::test(ListOrders::class)
+            ->callTableAction('cancel', $started, ['reason' => 'Guest left'])
+            ->assertHasTableActionErrors(['made' => 'required']);
+
+        Livewire::test(ListOrders::class)
+            ->callTableAction('cancel', $started, ['reason' => 'Guest left', 'made' => '1'])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('cancelled', $started->fresh()->status->value);
     }
 
     public function test_shift_page_shows_the_drawer_and_hides_other_restaurants(): void

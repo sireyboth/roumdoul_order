@@ -4,15 +4,16 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToCompany;
+use App\Models\Concerns\BranchMenuOwner;
 use App\Models\Concerns\BumpsMenuVersion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends Model
 {
-    use Auditable, BelongsToCompany, BumpsMenuVersion;
+    use Auditable, BelongsToCompany, BranchMenuOwner, BumpsMenuVersion;
 
-    protected $fillable = ['company_id', 'name_km', 'name_en', 'name_zh', 'image_path', 'is_active', 'sort_order'];
+    protected $fillable = ['company_id', 'branch_id', 'name_km', 'name_en', 'name_zh', 'image_path', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {

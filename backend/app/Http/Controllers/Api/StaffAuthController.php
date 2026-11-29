@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Feature;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Membership;
@@ -108,6 +109,8 @@ class StaffAuthController extends Controller
                     'company' => $membership->company->name,
                     'currency' => $membership->company->currency,
                     'role' => $membership->role->value,
+                    // The Stock screen shows only when the plan has it.
+                    'stock' => $membership->company->hasFeature(Feature::Inventory),
                 ];
             })
             ->values()

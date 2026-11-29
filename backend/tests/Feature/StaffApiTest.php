@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\DiningTable;
 use App\Models\MenuItem;
@@ -77,17 +78,28 @@ class StaffApiTest extends TestCase
         $board->assertJsonCount(1, 'data.orders')
             ->assertJsonCount(1, 'data.orders.0.items')
             ->assertJsonPath('data.orders.0.items.0.name.en', 'Fried rice')
-            ->assertJsonPath('data.orders.0.table', 'T1');
+            ->assertJsonPath('data.orders.0.table', 'T1')
+            ->assertJsonPath('data.orders.0.table_id', $this->table->id)
+            ->assertJsonPath('data.orders.0.placed_by', null); // from the QR menu
 
         $this->withToken($token)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'accepted'])->assertOk();
+        // Ready means done: nobody has to tap "Served".
         $this->withToken($token)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'ready'])
-            ->assertOk()->assertJsonPath('data.status', 'ready');
+            ->assertOk()->assertJsonPath('data.status', 'served');
+        $this->assertNotNull($order->fresh()->ready_at);
+        $this->assertNotNull($order->fresh()->served_at);
+
+        // Tapped Ready on the wrong order: Undo puts it back to preparing and forgets the times.
+        $this->withToken($token)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'preparing'])
+            ->assertOk()->assertJsonPath('data.status', 'preparing');
+        $this->assertNull($order->fresh()->ready_at);
+        $this->assertNull($order->fresh()->served_at);
 
         // Not allowed: back to placed
         $this->withToken($token)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'placed'])->assertStatus(422);
     }
 
-    public function test_kitchen_can_serve_a_ready_order_when_no_waiter_is_free(): void
+    public function test_a_late_served_tap_from_an_old_screen_is_harmless(): void
     {
         $order = $this->placeOrder();
         $token = $this->token('kitchen@roumdoul.test');
@@ -117,6 +129,24 @@ class StaffApiTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'order.cancelled', 'reason' => 'Customer left', 'subject_id' => $order->id]);
     }
 
+    public function test_cancelling_an_order_being_prepared_asks_if_it_was_made(): void
+    {
+        $order = $this->placeOrder();
+        $this->withToken($this->token('kitchen@roumdoul.test'))->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'preparing'])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $cashier = $this->token('cashier@roumdoul.test');
+
+        $this->withToken($cashier)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'cancelled', 'reason' => 'Guest left'])
+            ->assertStatus(422)->assertJsonValidationErrors('made');
+
+        $this->withToken($cashier)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'cancelled', 'reason' => 'Guest left', 'made' => true])
+            ->assertOk();
+
+        $this->assertSame('cancelled', $order->fresh()->status->value);
+        $log = AuditLog::query()->where('event', 'order.cancelled')->where('subject_id', $order->id)->firstOrFail();
+        $this->assertTrue($log->after_data['already_made']);
+    }
+
     public function test_staff_of_another_restaurant_see_nothing(): void
     {
         $order = $this->placeOrder();
@@ -128,22 +158,28 @@ class StaffApiTest extends TestCase
         $this->withToken($token)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'accepted'])->assertForbidden();
     }
 
-    public function test_waiter_handles_calls_and_sold_out(): void
+    public function test_waiter_only_sees_calls_and_the_cashier_handles_them_and_sold_out(): void
     {
         $url = "/api/public/tables/{$this->table->qr_token}/requests";
         $this->postJson($url, ['type' => 'waiter'])->assertCreated();
-
-        $token = $this->token('waiter@roumdoul.test');
         $branchId = $this->table->branch_id;
+        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
 
-        $requestId = $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/board")
+        // The waiter sees the call, but cannot clear it, mark sold out or move orders.
+        $waiter = $this->token('waiter@roumdoul.test');
+        $requestId = $this->withToken($waiter)->getJson("/api/staff/branches/{$branchId}/board")
             ->assertJsonPath('data.requests.0.type', 'waiter')
+            ->assertJsonPath('data.requests.0.table_id', $this->table->id)
             ->json('data.requests.0.id');
+        $this->withToken($waiter)->postJson("/api/staff/requests/{$requestId}/done")->assertForbidden();
+        $this->withToken($waiter)->postJson("/api/staff/branches/{$branchId}/menu/{$latte->id}/sold-out", ['sold_out' => true])->assertForbidden();
+        $order = $this->placeOrder();
+        $this->withToken($waiter)->postJson("/api/staff/orders/{$order->id}/status", ['status' => 'preparing'])->assertForbidden();
 
+        $token = $this->token('cashier@roumdoul.test');
         $this->withToken($token)->postJson("/api/staff/requests/{$requestId}/done")->assertOk();
         $this->withToken($token)->getJson("/api/staff/branches/{$branchId}/board")->assertJsonCount(0, 'data.requests');
 
-        $latte = MenuItem::query()->where('name_en', 'Iced latte')->firstOrFail();
         $this->withToken($token)->postJson("/api/staff/branches/{$branchId}/menu/{$latte->id}/sold-out", ['sold_out' => true])
             ->assertOk()->assertJsonPath('data.sold_out', true);
 
