@@ -24,22 +24,25 @@ class SecurityWatch
     public function __construct(private PlatformAlerts $alerts) {}
 
     /**
-     * What we look for. `by` = the column that identifies one attack (the account,
-     * the address, the restaurant...). Titles and advice are what the team reads.
+     * What we look for. `event` = one event or several counted together (sign-in tries
+     * made while locked still count: the person is still guessing). `by` = the column
+     * that identifies one attack (the account, the address, the restaurant...), null = all together.
+     * Titles and advice are what the team reads.
      *
-     * @return array<int, array{key:string, event:string, by:string, threshold:string, title:string, target:string, todo:string}>
+     * @return array<int, array{key:string, event:string|array<int,string>, by:string|null, threshold:string, title:string, target:string, todo:string}>
      */
     public static function rules(): array
     {
         return [
             [
-                'key' => 'login-account', 'event' => SecurityLog::LOGIN_FAILED, 'by' => 'email',
+                'key' => 'login-account', 'event' => [SecurityLog::LOGIN_FAILED, SecurityLog::LOGIN_LOCKED], 'by' => 'email',
                 'threshold' => 'login_failed_per_account',
                 'title' => '🚨 <b>Someone is guessing a password</b>',
                 'target' => 'Account',
                 'todo' => 'If this is not the person themselves, call them and ask them to change the password. The account is locked for 15 minutes after 20 wrong tries, from any address.',
             ],
             [
+                // Wrong tries only: one address gets 8 a minute per account, so reaching this means many accounts.
                 'key' => 'login-ip', 'event' => SecurityLog::LOGIN_FAILED, 'by' => 'ip',
                 'threshold' => 'login_failed_per_ip',
                 'title' => '🚨 <b>One address is trying many accounts</b>',
@@ -48,7 +51,7 @@ class SecurityWatch
             ],
             [
                 // Spread over many addresses, no single one reaches the rule above.
-                'key' => 'login-all', 'event' => SecurityLog::LOGIN_FAILED, 'by' => 'event',
+                'key' => 'login-all', 'event' => [SecurityLog::LOGIN_FAILED, SecurityLog::LOGIN_LOCKED], 'by' => null,
                 'threshold' => 'login_failed_everywhere',
                 'title' => '🚨 <b>Wrong passwords from everywhere at once</b>',
                 'target' => 'All sign-ins',
@@ -106,24 +109,28 @@ class SecurityWatch
         foreach (self::rules() as $rule) {
             $threshold = max(1, (int) config('security.thresholds.'.$rule['threshold']));
 
-            $groups = SecurityEvent::query()
-                ->where('event', $rule['event'])
-                ->where('created_at', '>=', $since)
-                ->whereNotNull($rule['by'])
-                ->selectRaw($rule['by'].' as target, count(*) as hits, count(distinct ip) as ips')
-                ->groupBy($rule['by'])
-                ->havingRaw('count(*) >= ?', [$threshold])
-                ->get();
+            $recent = fn () => SecurityEvent::query()
+                ->whereIn('event', (array) $rule['event'])
+                ->where('created_at', '>=', $since);
+
+            $groups = $rule['by'] === null
+                // One count over everything (e.g. all sign-ins, whatever the account or address).
+                ? collect([(object) ['target' => 'all', 'hits' => $recent()->count(), 'ips' => $recent()->distinct()->count('ip')]])
+                    ->filter(fn ($group) => $group->hits >= $threshold)
+                : $recent()
+                    ->whereNotNull($rule['by'])
+                    ->selectRaw($rule['by'].' as target, count(*) as hits, count(distinct ip) as ips')
+                    ->groupBy($rule['by'])
+                    ->havingRaw('count(*) >= ?', [$threshold])
+                    ->get();
 
             foreach ($groups as $group) {
                 if (! $this->firstTime($rule['key'].'|'.$group->target)) {
                     continue;
                 }
 
-                $events = SecurityEvent::query()
-                    ->where('event', $rule['event'])
-                    ->where($rule['by'], $group->target)
-                    ->where('created_at', '>=', $since)
+                $events = $recent()
+                    ->when($rule['by'] !== null, fn ($query) => $query->where($rule['by'], $group->target))
                     ->latest('id')
                     ->limit(50)
                     ->get();
@@ -218,7 +225,7 @@ class SecurityWatch
     {
         $shown = match ($rule['by']) {
             'company_id' => Company::query()->find((int) $target)?->name ?? '#'.$target,
-            'event' => 'every account',
+            null => 'every account',
             default => $target,
         };
 

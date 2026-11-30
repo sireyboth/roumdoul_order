@@ -254,6 +254,21 @@ class SecurityAlertsTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    /** Found in real use: from one address only 8 tries count as "wrong", the rest are "locked". */
+    public function test_one_person_guessing_from_one_computer_is_noticed(): void
+    {
+        $this->teamTelegram();
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/office/login', ['email' => 'owner@roumdoul.test', 'password' => 'guess'], ['X-Forwarded-For' => '203.0.113.5']);
+        }
+        $this->assertSame(8, $this->events(SecurityLog::LOGIN_FAILED)->count());
+        $this->assertSame(2, $this->events(SecurityLog::LOGIN_LOCKED)->count());
+
+        $this->assertSame(['login-account:owner@roumdoul.test'], app(SecurityWatch::class)->run());
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r['text'], 'guessing a password') && str_contains($r['text'], '<b>10</b> times'));
+    }
+
     public function test_guessing_from_many_addresses_at_once_is_noticed(): void
     {
         $this->teamTelegram();
@@ -262,7 +277,7 @@ class SecurityAlertsTest extends TestCase
             SecurityEvent::query()->create(['event' => SecurityLog::LOGIN_FAILED, 'email' => "user$i@example.test", 'ip' => '10.7.0.'.$i]);
         }
 
-        $this->assertSame(['login-all:login_failed'], app(SecurityWatch::class)->run());
+        $this->assertSame(['login-all:all'], app(SecurityWatch::class)->run());
         Http::assertSent(fn (HttpRequest $r) => str_contains($r['text'], 'Wrong passwords from everywhere') && str_contains($r['text'], 'every account'));
     }
 
