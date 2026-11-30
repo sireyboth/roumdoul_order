@@ -15,7 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
-    // Disk for uploaded pictures (App\Support\Uploads). Laravel Cloud: set to the bucket's disk name.
+    // Disk for uploaded pictures (App\Support\Uploads): 'public' (this server) or 's3' (bucket below).
+    // Laravel Cloud: set to the attached bucket's disk name.
     'uploads' => env('UPLOADS_DISK', 'public'),
 
     /*

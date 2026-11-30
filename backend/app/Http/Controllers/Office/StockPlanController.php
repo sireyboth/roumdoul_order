@@ -258,7 +258,8 @@ class StockPlanController extends OfficeController
         ], ['proof.required' => 'Add the screenshot of your transfer.']);
 
         $invoice = $this->company()->planInvoices()->pending()->findOrFail($data['invoice_id']);
-        $path = $request->file('proof')->store('payment-proofs', Uploads::disk());
+        // Payment proof is money evidence: kept even when a new screenshot is sent.
+        $path = Uploads::store($request->file('proof'), 'payment-proofs', 'proof');
         $subscriptions->sendProof($invoice, $path, $data['note'] ?? null, $this->user());
 
         return $this->ok(['message' => 'Thank you! We will confirm your payment soon.']);

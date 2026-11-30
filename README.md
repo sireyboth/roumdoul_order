@@ -72,6 +72,8 @@ Set `DB_USERNAME` / `DB_PASSWORD` in `.env` first if your MySQL root user has a 
 
 The seed step prints the demo logins and one customer link per table.
 
+Uploaded pictures go to this PC (`UPLOADS_DISK=public`, needs `storage:link`). To use an S3 bucket instead, set `UPLOADS_DISK=s3` and the `AWS_*` lines in `.env` (the bucket must allow public reads; see `.env.example`).
+
 ### 3. Frontend (second terminal)
 
 ```bat

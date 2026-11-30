@@ -176,8 +176,8 @@ class OfficeAuthController extends Controller
             'logo.required' => 'Please add your logo. Guests see it at the top of the menu.',
         ]);
 
-        $data['logo_path'] = $request->file('logo')->store('logos', Uploads::disk());
-        $data['cover_path'] = $request->file('cover')?->store('covers', Uploads::disk());
+        $data['logo_path'] = Uploads::store($request->file('logo'), 'logos', 'logo');
+        $data['cover_path'] = $request->hasFile('cover') ? Uploads::store($request->file('cover'), 'covers', 'cover') : null;
         unset($data['logo'], $data['cover'], $data['accept_terms']);
 
         $company = $provisioner->create($data, $user);

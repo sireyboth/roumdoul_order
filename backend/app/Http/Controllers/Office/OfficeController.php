@@ -83,17 +83,26 @@ abstract class OfficeController extends Controller
 
     /**
      * A picture field: a new upload is stored on the uploads disk, `remove_<field>` clears it,
-     * otherwise the old path stays.
+     * otherwise the old path stays. A replaced or removed picture is deleted once the save succeeded.
      */
     protected function picture(Request $request, string $field, ?string $current, string $directory): ?string
     {
         $file = $request->file($field);
 
         if ($file instanceof UploadedFile) {
-            return $file->store($directory, Uploads::disk());
+            $path = Uploads::store($file, $directory, $field);
+            Uploads::deleteLater($current);
+
+            return $path;
         }
 
-        return $request->boolean('remove_'.$field) ? null : $current;
+        if ($request->boolean('remove_'.$field)) {
+            Uploads::deleteLater($current);
+
+            return null;
+        }
+
+        return $current;
     }
 
     /** Validation for a picture upload (max size in KB). */
