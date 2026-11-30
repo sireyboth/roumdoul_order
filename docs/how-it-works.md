@@ -25,7 +25,7 @@ flowchart LR
 
     subgraph Laravel[":8000 Laravel (backend/)"]
         API["API<br/>/api/public, /api/staff"]
-        APP["/app back office<br/>(owner: watch + set up menu)"]
+        APP["/office back office<br/>(owner: watch + set up menu)"]
         ADM["/admin<br/>(platform)"]
         SVC["Services<br/>OrderPlacer, BillService,<br/>StockService ..."]
     end
@@ -57,8 +57,8 @@ Three rules hold everywhere:
 | Waiter | `/staff/waiter` | Calls, serve ready orders, take orders |
 | Cashier | `/staff/cashier` | Bills, payments, cash drawer |
 | Stock keeper | `/staff/stock` | Items, suppliers, stock in, waste, counts |
-| Manager | all staff screens + `/app` | Everything at their branches |
-| Owner | `/app` | Menu, recipes, staff, plan; dashboards (view) |
+| Manager | all staff screens + `/office` | Everything at their branches |
+| Owner | `/office` | Menu, recipes, staff, plan; dashboards (view) |
 
 ---
 
@@ -384,7 +384,7 @@ flowchart LR
         D1["Stock in · Waste · Count · Labels · History<br/>owner, manager, stock keeper, cashier, kitchen"]
         D2["Items · Suppliers · Excel<br/>owner, manager, stock keeper"]
     end
-    subgraph Owner["/app (owner, view only)"]
+    subgraph Owner["/office (owner, view only)"]
         direction TB
         V1["Stock dashboard:<br/>value, used, food cost %,<br/>waste, deliveries, count differences<br/>vs the period before"]
         V2["Stock movements (every row) + Export"]
@@ -541,7 +541,7 @@ Check that always holds: for any branch and item, the **sum of `stock_movements.
 | Give back on cancel | `Order::moveTo(Cancelled)` → `StockService::restoreForOrder()`, or `writeOffForOrder()` when it was already made |
 | Staff API | `StaffStockController` (daily), `StaffStockSetupController` (items, suppliers, history, Excel) |
 | Staff screen | `frontend/src/components/staff/stock/*` |
-| Owner screens | `backend/app/Filament/App/Stock/*` |
+| Owner screens | `frontend/src/app/office/[company]/stock*`, API `backend/app/Http/Controllers/Office/StockPlanController.php` |
 | Tests | `tests/Feature/StockTest.php`, `StaffStockApiTest.php`, `StockBackOfficeTest.php` |
 
 ---

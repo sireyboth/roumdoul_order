@@ -15,11 +15,11 @@ use Illuminate\Support\Str;
 /**
  * Creates a restaurant account in one transaction: company, trial
  * subscription, the signing-up user as owner, and its first branch.
- * Used by self sign-up in /app and by the platform team in /admin.
+ * Used by self sign-up in the back office (/office) and by the platform team in /admin.
  */
 class CompanyProvisioner
 {
-    /** Words used by /app routes; a company slug must never equal one of them. */
+    /** Words used by back-office routes; a company slug must never equal one of them. */
     private const RESERVED_SLUGS = ['profile', 'login', 'logout', 'register', 'new', 'password-reset', 'email-verification', 'tenant'];
 
     /**

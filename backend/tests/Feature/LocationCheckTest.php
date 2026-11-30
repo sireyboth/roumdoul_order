@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Resources\Branches\Pages\ListBranches;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DiningTable;
@@ -12,10 +11,8 @@ use App\Models\User;
 use App\Services\Ordering\LocationCheck;
 use App\Support\MapLink;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 /** QR orders only from inside the shop: the phone's location must be near the branch. */
@@ -140,26 +137,35 @@ class LocationCheckTest extends TestCase
 
     public function test_owner_sets_the_location_in_the_branch_modal(): void
     {
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
         $this->branch->update(['latitude' => null, 'longitude' => null, 'require_location' => false]);
+        $url = '/api/office/c/demo-cafe/branches';
 
-        Livewire::test(ListBranches::class)
-            ->mountTableAction('edit', $this->branch)
-            ->setTableActionData(['map_link' => 'https://www.google.com/maps/@11.5564,104.9282,17z'])
-            ->assertTableActionDataSet(['latitude' => 11.5564, 'longitude' => 104.9282])
-            ->setTableActionData(['require_location' => true, 'order_radius_m' => 120])
-            ->callMountedTableAction()
-            ->assertHasNoTableActionErrors();
+        // The pasted map link gives the point.
+        $point = $this->officeOwner()->postJson("{$url}/map-link", ['link' => 'https://www.google.com/maps/@11.5564,104.9282,17z'])->assertOk()->json('data');
+        $this->assertEqualsWithDelta(11.5564, $point['lat'], 0.00001);
+        $this->assertEqualsWithDelta(104.9282, $point['lng'], 0.00001);
+        $this->officeOwner()->postJson("{$url}/map-link", ['link' => 'hello'])->assertStatus(422);
+
+        $base = ['name' => $this->branch->name, 'day_ends_at' => '04:00'];
+        $this->officeOwner()->putJson("{$url}/{$this->branch->id}", $base + ['latitude' => $point['lat'], 'longitude' => $point['lng'], 'require_location' => true, 'order_radius_m' => 120])->assertOk();
 
         $branch = $this->branch->fresh();
         $this->assertTrue(LocationCheck::required($branch));
         $this->assertSame(120, $branch->order_radius_m);
 
         // Switching it on without a point is not allowed.
-        Livewire::test(ListBranches::class)
-            ->callTableAction('edit', $branch, ['latitude' => null, 'longitude' => null, 'require_location' => true])
-            ->assertHasTableActionErrors(['latitude', 'longitude']);
+        $this->officeOwner()->putJson("{$url}/{$branch->id}", $base + ['latitude' => null, 'longitude' => null, 'require_location' => true])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['latitude', 'longitude']);
     }
+
+    /** Back office API as the demo owner. */
+    private function officeOwner(): static
+    {
+        $this->app['auth']->forgetGuards();
+        $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$owner->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+    }
+
 }

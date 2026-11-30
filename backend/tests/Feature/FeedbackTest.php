@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Resources\Feedback\Pages\ListFeedback;
-use App\Filament\App\Resources\Feedback\Widgets\FeedbackOverview;
 use App\Models\Company;
 use App\Models\DiningTable;
 use App\Models\Feedback;
@@ -15,10 +13,8 @@ use App\Services\Feedback\FeedbackService;
 use App\Services\Ordering\OrderPlacer;
 use App\Services\TelegramNotifier;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Mockery;
 use Tests\TestCase;
 
@@ -150,32 +146,30 @@ class FeedbackTest extends TestCase
             ->assertJsonPath('code', 'feature_not_in_plan');
 
         // Back office: the page shows it is locked.
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
-        Livewire::test(ListFeedback::class)->assertSee('Locked: not in your plan');
+        $this->officeOwner()->getJson('/api/office/c/demo-cafe/context')->assertJsonPath('data.features.feedback.allowed', false);
     }
+
+    /** Back office API as the demo owner. */
+    private function officeOwner(): static
+    {
+        $this->app['auth']->forgetGuards();
+        $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$owner->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+    }
+
 
     public function test_owner_reads_feedback_with_the_weekly_average(): void
     {
         $this->postJson($this->url('feedback'), ['visit_ref' => $this->paidVisit(), 'rating' => 4, 'comment' => 'Nice'])->assertCreated();
         $this->postJson($this->url('feedback'), ['visit_ref' => $this->paidVisit(), 'rating' => 2, 'comment' => 'Slow'])->assertCreated();
 
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
+        $all = $this->officeOwner()->getJson('/api/office/c/demo-cafe/feedback')->assertOk();
+        $this->assertSame([2, 4], array_column($all->json('data.rows'), 'rating'));
+        $all->assertJsonPath('data.stats.average', 3)->assertJsonPath('data.stats.low', 1)->assertJsonPath('data.stats.count', 2);
 
-        Livewire::test(ListFeedback::class)
-            ->assertCanSeeTableRecords(Feedback::query()->get())
-            ->assertSee('★★★★☆')
-            ->filterTable('rating', 'low')
-            ->assertCanSeeTableRecords(Feedback::query()->where('rating', 2)->get())
-            ->assertCanNotSeeTableRecords(Feedback::query()->where('rating', 4)->get());
-
-        Livewire::test(FeedbackOverview::class)
-            ->assertSee('3.0 ★')
-            ->assertSee('Unhappy guests');
+        $low = $this->officeOwner()->getJson('/api/office/c/demo-cafe/feedback?rating=low')->json('data.rows');
+        $this->assertSame(['Slow'], array_column($low, 'comment'));
+        $this->assertSame(['Nice'], array_column($this->officeOwner()->getJson('/api/office/c/demo-cafe/feedback?search=Ni')->json('data.rows'), 'comment'));
     }
 }

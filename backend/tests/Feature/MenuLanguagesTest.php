@@ -2,9 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Pages\Tenancy\EditCompanyProfile;
-use App\Filament\App\Resources\Categories\Pages\ListCategories;
-use App\Filament\App\Resources\MenuItems\Pages\ListMenuItems;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\DiningTable;
@@ -14,11 +11,9 @@ use App\Models\User;
 use App\Services\Ordering\OrderPresenter;
 use App\Support\MenuLanguages;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class MenuLanguagesTest extends TestCase
@@ -38,12 +33,13 @@ class MenuLanguagesTest extends TestCase
         $this->table = $this->company->diningTables()->where('name', 'T1')->firstOrFail();
     }
 
-    private function backOffice(): void
+    /** Back office API as the demo owner. */
+    private function officeOwner(): static
     {
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
+        $this->app['auth']->forgetGuards();
+        $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$owner->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
     }
 
     public function test_names_are_stored_per_language_and_fall_back(): void
@@ -116,50 +112,35 @@ class MenuLanguagesTest extends TestCase
 
     public function test_owner_picks_the_menu_languages(): void
     {
-        $this->backOffice();
+        $settings = $this->officeOwner()->getJson('/api/office/c/demo-cafe/settings')
+            ->assertJsonPath('data.main_language', 'km')
+            ->assertJsonPath('data.more_languages', ['en', 'zh'])
+            ->json('data');
 
-        Livewire::test(EditCompanyProfile::class)
-            ->assertSet('data.main_language', 'km')
-            ->assertSet('data.more_languages', ['en', 'zh'])
-            ->fillForm(['main_language' => 'en', 'more_languages' => ['en', 'km']])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        $this->officeOwner()->postJson('/api/office/c/demo-cafe/settings', array_merge($settings, ['main_language' => 'en', 'more_languages' => ['en', 'km']]))->assertOk();
 
         $this->assertSame(['en', 'km'], $this->company->fresh()->languages);
     }
 
-    public function test_menu_forms_show_one_box_per_language_and_need_the_main_one(): void
+    public function test_menu_forms_need_the_main_language(): void
     {
         $this->company->update(['languages' => ['en', 'km']]);
-        $this->backOffice();
 
-        Livewire::test(ListCategories::class)
-            ->mountAction('create')
-            ->callMountedAction()
-            ->assertHasFormErrors(['name.en' => 'required']);
-
-        Livewire::test(ListCategories::class)
-            ->callAction('create', ['name.en' => 'Cakes'])
-            ->assertHasNoFormErrors();
+        $this->officeOwner()->getJson('/api/office/c/demo-cafe/context')->assertJsonPath('data.company.languages', ['en', 'km']);
+        $this->officeOwner()->postJson('/api/office/c/demo-cafe/categories', ['name' => ['km' => 'នំ']])->assertStatus(422)->assertJsonValidationErrors('name.en');
+        $this->officeOwner()->postJson('/api/office/c/demo-cafe/categories', ['name' => ['en' => 'Cakes', 'km' => '']])->assertCreated();
 
         $cakes = Category::query()->where('name->en', 'Cakes')->firstOrFail();
         $this->assertSame(['en' => 'Cakes'], $cakes->name, 'An empty Khmer box is not stored');
         $this->assertSame('Cakes', $cakes->name_km, 'Staff screens still get a name');
-
-        // Chinese is off for this restaurant, so the form has no Chinese box.
-        Livewire::test(ListMenuItems::class)
-            ->mountAction('create')
-            ->assertMountedActionModalSee(['Name (English)', 'Name (Khmer)'])
-            ->assertMountedActionModalDontSee('Name (Chinese)');
     }
 
     public function test_back_office_search_finds_any_language(): void
     {
-        $this->backOffice();
+        $names = array_column($this->officeOwner()->getJson('/api/office/c/demo-cafe/menu-items?search='.urlencode('拿铁'))->assertOk()->json('data.rows'), 'label');
 
-        Livewire::test(ListMenuItems::class)
-            ->searchTable('拿铁')
-            ->assertCanSeeTableRecords(MenuItem::query()->where('name->en', 'Iced latte')->get())
-            ->assertCanNotSeeTableRecords(MenuItem::query()->where('name->en', 'Fried rice')->get());
+        $this->assertNotEmpty($names);
+        $this->assertTrue(collect($names)->every(fn ($n) => str_contains($n, 'latte')));
+        $this->assertFalse(collect($names)->contains(fn ($n) => str_contains($n, 'Fried rice')));
     }
 }

@@ -7,16 +7,16 @@ use App\Models\PlanInvoice;
 use App\Models\Subscription;
 use App\Models\TermsAcceptance;
 use App\Models\User;
-use Filament\Notifications\Notification;
-use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Event;
 
 /**
  * When a restaurant's plan payment is overdue (Company::isReadOnly), nothing can be saved or
- * deleted in its back office (/app), except paying: the "Your plan" page still works.
- * Only applies inside /app (a Filament tenant is set): staff screens, customer orders and
- * /admin keep working, so the shop never stops serving guests.
+ * deleted in its back office (/office), except paying: the "Your plan" page still works.
+ * Only applies to back-office API requests (a Tenant is set): staff screens, customer orders
+ * and /admin keep working, so the shop never stops serving guests. The answer is 423 with
+ * code `read_only`, which the back office shows as an alert.
  */
 final class ReadOnlyGuard
 {
@@ -38,14 +38,10 @@ final class ReadOnlyGuard
                 return;
             }
 
-            Notification::make()
-                ->title('Read-only: plan payment overdue')
-                ->body('Nothing can be changed until the payment is made. Orders and staff screens still work. Pay on the "Your plan" page.')
-                ->danger()
-                ->persistent()
-                ->send();
-
-            throw new Halt;
+            throw new HttpResponseException(response()->json([
+                'message' => 'Read-only: your plan payment is overdue. Nothing can be changed until it is paid. Orders and staff screens still work. Pay on the "Your plan" page.',
+                'code' => 'read_only',
+            ], 423));
         });
     }
 }

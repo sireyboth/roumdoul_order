@@ -44,7 +44,7 @@ class ListCompanies extends ListRecords
 
                     $company = app(CompanyProvisioner::class)->create($data, $owner, $data['plan'] ?? null);
 
-                    Notification::make()->title("{$company->name} is ready at /app/{$company->slug}")->success()->send();
+                    Notification::make()->title("{$company->name} is ready at /office/{$company->slug}")->success()->send();
                 }),
         ];
     }

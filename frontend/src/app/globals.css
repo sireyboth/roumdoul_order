@@ -452,6 +452,18 @@ body {
 .anim-slide-in-right {
   animation: slide-in-right 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+/* Back office phone menu: slides in from the left edge. */
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.anim-slide-in-left {
+  animation: slide-in-left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
 .anim-draw {
   stroke-dasharray: 60;
   stroke-dashoffset: 60;

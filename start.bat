@@ -7,4 +7,4 @@ start "Roumdoul Order - customer site" cmd /k "cd /d "%ROOT%frontend" && npm run
 start "Roumdoul Order - scheduler" cmd /k "cd /d "%ROOT%backend" && php artisan schedule:work"
 start "Roumdoul Order - live updates" cmd /k "cd /d "%ROOT%backend" && php artisan reverb:start"
 timeout /t 6 >nul
-start http://localhost:8000/app
+start http://localhost:3000/office

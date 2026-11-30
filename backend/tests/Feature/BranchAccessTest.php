@@ -3,9 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\StaffRole;
-use App\Filament\App\Resources\Orders\Pages\ListOrders;
-use App\Filament\App\Resources\Staff\StaffResource;
-use App\Filament\App\Widgets\SalesOverview;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DiningTable;
@@ -19,11 +16,9 @@ use App\Services\Reports\CsvExport;
 use App\Services\Reports\DailySales;
 use App\Support\StaffAccess;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 /** Owners see every branch; everyone else only the branches ticked for them. */
@@ -113,64 +108,76 @@ class BranchAccessTest extends TestCase
             ->assertJsonCount(2, 'data.branches');
     }
 
+    private function office(User $user): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$user->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+    }
+
     public function test_back_office_shows_a_manager_only_their_branch(): void
     {
         $bkkOrder = $this->sale($this->bkk);
         $tkOrder = $this->sale($this->tk);
+        $url = fn (string $path) => '/api/office/c/demo-cafe/'.$path;
+        $ids = fn ($response, string $key = 'id') => array_column($response->json('data.rows'), $key);
 
-        $this->actingAs($this->tkManager);
-        $this->get('/app/demo-cafe/orders')->assertOk()->assertSee('K1')->assertDontSeeText('T1');
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Livewire::test(ListOrders::class)->assertCanSeeTableRecords([$tkOrder])->assertCanNotSeeTableRecords([$bkkOrder]);
-        $this->get('/app/demo-cafe/branches')->assertOk()->assertSee('Toul Kork')->assertDontSeeText('BKK1');
-        $this->get("/app/demo-cafe/branches/{$this->bkk->id}")->assertNotFound();
-        $this->get("/app/demo-cafe/branches/{$this->tk->id}")->assertOk();
-        $this->get('/app/demo-cafe/dining-tables')->assertOk()->assertSee('K1')->assertDontSeeText('T6');
-        $this->get('/app/demo-cafe/shifts')->assertOk()->assertSee('Toul Kork')->assertDontSeeText('BKK1');
-        $this->get('/app/demo-cafe/daily-sales')->assertOk()->assertSee('Toul Kork')->assertDontSeeText('BKK1');
-
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
+        $m = fn () => $this->office($this->tkManager);
+        $this->assertSame([$tkOrder->id], $ids($m()->getJson($url('orders'))->assertOk()));
+        $this->assertSame(['Toul Kork'], $ids($m()->getJson($url('branches')), 'name'));
+        $m()->getJson($url("branches/{$this->bkk->id}"))->assertNotFound();
+        $m()->getJson($url("branches/{$this->tk->id}"))->assertOk();
+        $m()->getJson($url("branches/{$this->bkk->id}/menu"))->assertNotFound();
+        $this->assertSame(['K1'], $ids($m()->getJson($url('tables')), 'name'));
+        $this->assertSame(['Toul Kork'], array_unique($ids($m()->getJson($url('shifts')), 'branch')));
+        $this->assertSame(['Toul Kork'], array_unique($ids($m()->getJson($url('daily-sales')), 'branch')));
+        $m()->getJson($url("orders/{$bkkOrder->id}"))->assertNotFound();
+        $this->assertSame([$this->tk->id], array_column($m()->getJson($url('context'))->json('data.branches'), 'id'));
 
         // Dashboard: one $2.50 sale at Toul Kork for the manager, both for the owner.
-        Livewire::test(SalesOverview::class)->assertSee('$2.50')->assertSee('1 bills');
-        $this->actingAs($this->owner);
-        Livewire::test(SalesOverview::class)->assertSee('$5.00')->assertSee('2 bills');
+        $m()->getJson($url('dashboard'))->assertJsonPath('data.stats.today_net', 250)->assertJsonPath('data.stats.today_bills', 1);
+        $this->office($this->owner)->getJson($url('dashboard'))->assertJsonPath('data.stats.today_net', 500)->assertJsonPath('data.stats.today_bills', 2);
 
         $date = $bkkOrder->business_date->toDateString();
         $this->assertCount(1 + 1, iterator_to_array((new CsvExport($this->company, [$this->tk->id]))->orders($date, $date), false));
         $this->assertCount(1 + 0, iterator_to_array((new CsvExport($this->company, [$this->tk->id]))->orders($date, $date, $this->bkk->id), false));
         $this->assertCount(1 + 2, iterator_to_array((new CsvExport($this->company))->orders($date, $date), false));
+        // The export refuses a branch the manager does not see.
+        $m()->get($url("daily-sales/export?type=orders&from={$date}&to={$date}&branch={$this->bkk->id}"))->assertForbidden();
     }
 
     public function test_managers_cannot_make_owners_or_widen_branches(): void
     {
-        $this->actingAs($this->tkManager);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
+        $url = fn (string $path) => '/api/office/c/demo-cafe/'.$path;
+        $m = fn () => $this->office($this->tkManager);
 
-        $this->assertFalse(StaffResource::mayGiveRole('owner'));
-        $this->assertTrue(StaffResource::mayGiveRole('cashier'));
+        // No "Owner" in the role list, and no owner can be made.
+        $this->assertNotContains('owner', array_column($m()->getJson($url('staff'))->json('data.roles'), 'value'));
+        $m()->postJson($url('staff'), ['name' => 'X', 'email' => 'x@example.com', 'password' => 'secret123', 'role' => 'owner', 'branch_ids' => [$this->tk->id]])
+            ->assertStatus(422)->assertJsonValidationErrors('role');
 
+        // The owner's row is protected.
         $ownerRow = $this->company->memberships()->where('user_id', $this->owner->id)->firstOrFail();
-        $this->assertTrue(StaffResource::protectsOwner($ownerRow));
+        $m()->putJson($url("staff/{$ownerRow->id}"), ['name' => 'Hacked', 'role' => 'cashier'])->assertNotFound();
 
         // A cashier at both branches: the TK manager can only change the TK part.
         $both = User::factory()->create();
         $membership = $this->company->memberships()->create(['user_id' => $both->id, 'role' => StaffRole::Cashier, 'is_active' => true]);
         DB::table('branch_user')->insert([['branch_id' => $this->bkk->id, 'user_id' => $both->id], ['branch_id' => $this->tk->id, 'user_id' => $both->id]]);
+        $branchesOf = fn () => DB::table('branch_user')->where('user_id', $both->id)->pluck('branch_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
 
-        StaffResource::syncBranches($membership, []); // untick Toul Kork
-        $this->assertSame([$this->bkk->id], StaffResource::branchIdsOf($membership));
+        $m()->putJson($url("staff/{$membership->id}"), ['name' => $both->name, 'role' => 'cashier', 'branch_ids' => [], 'is_active' => true])->assertStatus(422);
+        // Ticking only Toul Kork keeps BKK1: it is not the manager's to take away.
+        $m()->putJson($url("staff/{$membership->id}"), ['name' => $both->name, 'role' => 'cashier', 'branch_ids' => [$this->tk->id], 'is_active' => true])->assertOk();
+        $this->assertSame(collect([$this->bkk->id, $this->tk->id])->sort()->values()->all(), $branchesOf());
 
-        StaffResource::syncBranches($membership, [$this->bkk->id, $this->tk->id]); // BKK1 is not theirs to give
-        $this->assertEqualsCanonicalizing([$this->bkk->id, $this->tk->id], StaffResource::branchIdsOf($membership));
+        $m()->putJson($url("staff/{$membership->id}"), ['name' => $both->name, 'role' => 'cashier', 'branch_ids' => [$this->bkk->id], 'is_active' => true])->assertOk(); // untick Toul Kork
+        $this->assertSame([$this->bkk->id], $branchesOf());
 
         // The Staff list only shows people of the manager's branches (and the manager).
-        $this->get('/app/demo-cafe/staff')->assertOk()->assertSee('tk@roumdoul.test')->assertDontSee('kitchen@roumdoul.test');
-        $this->flushSession();
-        $this->app['auth']->forgetGuards();
-        $this->actingAs($this->owner)->get('/app/demo-cafe/staff')->assertOk()->assertSee('kitchen@roumdoul.test');
+        $emails = array_column($m()->getJson($url('staff'))->json('data.rows'), 'email');
+        $this->assertContains('tk@roumdoul.test', $emails);
+        $this->assertNotContains('kitchen@roumdoul.test', $emails);
+        $this->assertContains('kitchen@roumdoul.test', array_column($this->office($this->owner)->getJson($url('staff?per_page=50'))->json('data.rows'), 'email'));
     }
 }

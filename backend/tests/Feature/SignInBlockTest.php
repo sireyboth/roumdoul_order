@@ -33,13 +33,20 @@ class SignInBlockTest extends TestCase
         return User::query()->where('email', "{$who}@roumdoul.test")->firstOrFail();
     }
 
-    private function backOfficeLogin(string $panel, string $email, string $password = 'password')
+    /** The Roumdoul team panel (/admin) still uses Filament's login. */
+    private function adminLogin(string $email, string $password = 'password')
     {
-        Filament::setCurrentPanel($panel);
+        Filament::setCurrentPanel('admin');
 
         return Livewire::test(Login::class)
             ->fillForm(['email' => $email, 'password' => $password])
             ->call('authenticate');
+    }
+
+    /** The back office (/office) signs in through its API. */
+    private function officeLogin(string $email, string $password = 'password')
+    {
+        return $this->postJson('/api/office/login', ['email' => $email, 'password' => $password]);
     }
 
     private function staffLogin(string $email, string $password = 'password')
@@ -51,9 +58,9 @@ class SignInBlockTest extends TestCase
     {
         $this->user('owner')->update(['is_active' => false]);
 
-        $this->backOfficeLogin('app', 'owner@roumdoul.test', 'wrong')
-            ->assertHasFormErrors(['email'])
-            ->assertDontSee('blocked');
+        $this->officeLogin('owner@roumdoul.test', 'wrong')
+            ->assertStatus(422)
+            ->assertJsonPath('errors.email.0', 'Email or password is wrong.');
 
         $this->staffLogin('owner@roumdoul.test', 'wrong')
             ->assertStatus(422)
@@ -62,9 +69,9 @@ class SignInBlockTest extends TestCase
 
     public function test_owner_on_the_admin_login_is_sent_to_app(): void
     {
-        $this->backOfficeLogin('admin', 'owner@roumdoul.test')
+        $this->adminLogin('owner@roumdoul.test')
             ->assertHasFormErrors(['email'])
-            ->assertSee('Restaurant owners and managers sign in at /app');
+            ->assertSee('Restaurant owners and managers sign in to the back office at /office');
 
         $this->assertGuest();
     }
@@ -73,8 +80,8 @@ class SignInBlockTest extends TestCase
     {
         $this->user('owner')->update(['is_active' => false]);
 
-        $this->backOfficeLogin('app', 'owner@roumdoul.test')->assertSee('This account is blocked');
-        $this->assertGuest();
+        $this->officeLogin('owner@roumdoul.test')->assertStatus(422)
+            ->assertJsonPath('errors.email.0', fn (string $m) => str_starts_with($m, 'This account is blocked'));
 
         $this->staffLogin('owner@roumdoul.test')->assertStatus(422)
             ->assertJsonPath('errors.email.0', fn (string $m) => str_starts_with($m, 'This account is blocked'));
@@ -82,8 +89,8 @@ class SignInBlockTest extends TestCase
 
     public function test_staff_account_on_the_back_office_is_sent_to_staff_screens(): void
     {
-        $this->backOfficeLogin('app', 'kitchen@roumdoul.test')->assertSee('This account is for the staff screens');
-        $this->assertGuest();
+        $this->officeLogin('kitchen@roumdoul.test')->assertStatus(422)
+            ->assertJsonPath('errors.email.0', fn (string $m) => str_contains($m, 'This account is for the staff screens'));
     }
 
     public function test_switched_off_staff_is_told_to_ask_the_owner(): void
@@ -109,16 +116,15 @@ class SignInBlockTest extends TestCase
     {
         $this->company->update(['status' => CompanyStatus::Cancelled]);
 
-        $this->backOfficeLogin('app', 'owner@roumdoul.test')->assertSee('Demo Café is closed');
-        $this->assertGuest();
+        $this->officeLogin('owner@roumdoul.test')->assertStatus(422)
+            ->assertJsonPath('errors.email.0', fn (string $m) => str_contains($m, 'Demo Café is closed'));
     }
 
     public function test_new_person_without_a_restaurant_can_still_sign_in_to_register(): void
     {
         User::factory()->create(['email' => 'new@cafe.test', 'password' => 'password']);
 
-        $this->backOfficeLogin('app', 'new@cafe.test')->assertHasNoFormErrors();
-        $this->assertAuthenticated();
+        $this->officeLogin('new@cafe.test')->assertOk()->assertJsonPath('data.companies', []);
     }
 
     public function test_admin_blocks_and_unblocks_a_user(): void

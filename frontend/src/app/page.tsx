@@ -7,7 +7,6 @@ import Pricing from "@/components/landing/pricing";
 import { HOME_TEXT, type HomeLang } from "@/components/landing/home-text";
 import SiteFooter, { PHONES } from "@/components/site-footer";
 import { buttonClass } from "@/components/ui";
-import { API_URL } from "@/lib/backend";
 import { getPlans } from "@/lib/plans";
 import { LIGHT_FIRST_SCRIPT } from "@/lib/theme";
 
@@ -20,7 +19,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#f8f2ef" };
 
 /* Owners sign up for a free trial in the back office (Filament registration on Laravel). */
-const SIGNUP = `${API_URL}/app/register`;
+/** Free trial sign-up: the back office (/office) makes the account, then the restaurant. */
+const SIGNUP = "/office/signup";
 
 /* Optional: a real demo table link (e.g. https://tok.roumdoul.com/t/xxxx) so visitors can order as a guest. Server-only env. */
 const DEMO_MENU_URL = process.env.DEMO_MENU_URL || null;

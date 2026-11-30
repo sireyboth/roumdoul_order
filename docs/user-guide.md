@@ -6,7 +6,7 @@ Step by step for every person who touches Roumdoul Order, from starting the comp
 
 | Who | Where | Demo login (password: password) |
 | --- | --- | --- |
-| Owner | `localhost:8000/app` | owner@roumdoul.test · manager PIN 1234 |
+| Owner | `localhost:3000/office` | owner@roumdoul.test · manager PIN 1234 |
 | Roumdoul team | `localhost:8000/admin` | admin@roumdoul.test |
 | Kitchen / bar | `localhost:3000/staff` | kitchen@roumdoul.test |
 | Waiter | `localhost:3000/staff` | waiter@roumdoul.test |
@@ -23,7 +23,7 @@ Everything runs on one computer for now. Phones and tablets in the shop connect 
 2. **First time only: create the database**: In phpMyAdmin → SQL: `CREATE DATABASE roumdoul_order CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
 3. **First time only: set up**: In `backend`: copy `.env.example` to `.env`, `composer install`, `php artisan key:generate`, `php artisan migrate --seed`, `php artisan storage:link`. In `frontend`: copy `.env.example` to `.env.local`, `npm install`.
 4. **Every day: start XAMPP MySQL, then double-click start.bat**: It opens four windows: backend (port 8000), customer site (3000), live updates (8080) and the scheduler for Telegram summaries. Keep them open.
-5. **Open the back office**: start.bat opens `localhost:8000/app`. Staff screens are at `localhost:3000/staff`.
+5. **Open the back office**: start.bat opens `localhost:3000/office`. Staff screens are at `localhost:3000/staff`.
 
 For phones to reach the system, open it with the computer's Wi-Fi address (e.g. `192.168.1.20:3000`) and set `FRONTEND_URL` to that address before printing QR codes. The location check only works on https (a real server).
 
@@ -36,8 +36,8 @@ Your own panel to run the business: plans and every restaurant on the platform.
 1. **Sign in**: `admin@roumdoul.test` / password on the demo.
 2. **Set your prices**: Plans: monthly / yearly price, how many branches, tables and staff, which features. The demo prices ($19 / $39 / $99) are placeholders. Active plans show on the public start page (the frontend home page, e.g. tok.roumdoul.com) in sort order, on the next page load. **Plan features** lists every feature the system has, with its status: **Built**, or **Coming soon** (greyed out on the start page). The developers set the status in the code, in the same update that finishes the feature, so you can't set it by hand. There you can rename a feature and drag to reorder. A new feature appears in the list by itself with "Not in any plan yet": tick it on the plans that should include it. A plan with **Price / order** filled is a pay-per-order plan (demo: "Pay per order", $0.01): the start page shows only "From $0.01 / order" and a Call us button, no limits or features, so competitors don't see the details.
 3. **Payment settings (once)**: upload your ABA / KHQR picture, account name and number, payment instructions, and your phone and Telegram. Owners see these on their **Your plan** page when they have something to pay.
-4. **Add a restaurant yourself (after a sales visit)**: Restaurants → Add restaurant: name, first branch, currency, plan, phone, Telegram, owner name, email and password. They can then sign in at /app.
-5. **Or let them sign up**: Owners can register themselves at `/app/register` and get a free trial (14 days by default; change it with `TRIAL_DAYS` in `backend/.env`). Phone is required, Telegram optional, and they must tick **I agree to the Terms**. Your Telegram group gets a message with their contacts.
+4. **Add a restaurant yourself (after a sales visit)**: Restaurants → Add restaurant: name, first branch, currency, plan, phone, Telegram, owner name, email and password. They can then sign in at /office.
+5. **Or let them sign up**: Owners can register themselves at `/office/signup` and get a free trial (14 days by default; change it with `TRIAL_DAYS` in `backend/.env`). Phone is required, Telegram optional, and they must tick **I agree to the Terms**. Your Telegram group gets a message with their contacts.
 6. **Manage restaurants**: The list shows plan, price, **Paid until**, contact and status (**Read-only (not paid)** in red when a payment is late). Edit to change status (trial, active, suspended, cancelled), the trial end date or contacts. When the trial ends, or the restaurant is suspended or cancelled, its QR codes and staff screens stop working.
 7. **Change plan**: Restaurants → Change plan. Pick the plan and monthly / yearly; the window says what happens before you confirm:
    - **Upgrade** (costs more): an invoice for the difference for the days left, e.g. Starter $19 → Pro $39 on day 16 of 31 = $10.32. The new plan starts when the invoice is paid. If they already paid you, tick **They already paid** and it starts at once.
@@ -52,7 +52,7 @@ Your own panel to run the business: plans and every restaurant on the platform.
 
 ## Owner: first-day setup
 
-*/app/{restaurant}*
+*/office/{restaurant}*
 
 About 30 minutes for a small café. The dashboard (**Today**) shows a checklist **Get ready to take QR orders**: six steps in order (Restaurant details, Branch, Menu, Tables & QR codes, Staff logins, First order). Each step opens the right screen, the next one is highlighted, and the list disappears once everything is done.
 
@@ -163,7 +163,7 @@ A tablet or laptop at the counter, with an 80 mm receipt printer.
 
 ## Stock
 
-*/staff → Stock (stock keepers, managers, owners; cashiers and kitchen for daily work) · /app → Stock (owner: view only)*
+*/staff → Stock (stock keepers, managers, owners; cashiers and kitchen for daily work) · /office → Stock (owner: view only)*
 
 Stock goes down by itself when guests order, and back up if an order is cancelled before it was made (cancelled after it was made = waste). Needs a plan with **Stock** (otherwise the pages show "Locked"). **Staff do all the stock work on the staff screen; the owner only watches in the back office.** No manager PIN is needed (who may do what will come from owner-set permissions later).
 
@@ -194,11 +194,11 @@ The staff Stock screen has four tabs: **Stock** (daily work), **Items** and **Su
 5. **Alerts**: High (expired, out of stock), Medium (expires soon, below minimum), Low (expires within a week, running low). Days are set in the restaurant profile (**Stock alerts**).
 6. **History**: every change at this branch (sale, stock in, waste, count, cancelled order) with who did it; filter by item, type and dates.
 
-**Owner checks (/app → Stock, view only)**: **Stock dashboard**: stock value, used by sales, food cost %, waste, deliveries and count differences, each against the period before; daily use chart; most used items; the same alert tabs. **Stock movements** lists every change with who did it. **Export** gives Excel or CSV.
+**Owner checks (/office → Stock, view only)**: **Stock dashboard**: stock value, used by sales, food cost %, waste, deliveries and count differences, each against the period before; daily use chart; most used items; the same alert tabs. **Stock movements** lists every change with who did it. **Export** gives Excel or CSV.
 
 ## Owner: every day
 
-*/app dashboard · phone Telegram*
+*/office dashboard · phone Telegram*
 
 What to check and where.
 
@@ -256,8 +256,8 @@ A wrong email or password always shows the same short message. With the **right*
 | "Your access to … is switched off" | The restaurant owner or a manager: Staff page → turn **Active** back on |
 | "You are not given any branch yet" | Owner or manager: Staff → edit → tick their branch |
 | "… is paused" / "free trial has ended" / "… is closed" | Roumdoul: /admin → Restaurants → set status to Active (or a new trial end date) |
-| "This account is for the staff screens" | Nothing to fix: kitchen / waiter / cashier accounts sign in at /staff, not /app |
-| "cannot open the Roumdoul admin" | Nothing to fix: owners sign in at /app |
+| "This account is for the staff screens" | Nothing to fix: kitchen / waiter / cashier accounts sign in at /staff, not /office |
+| "cannot open the Roumdoul admin" | Nothing to fix: owners sign in at /office |
 | "Too many attempts" | Nobody: wait one minute |
 
 Blocking in /admin → Users signs the person out of every screen at once. A restaurant can only switch people on or off for **its own** restaurant; it can't block or unblock a whole account.

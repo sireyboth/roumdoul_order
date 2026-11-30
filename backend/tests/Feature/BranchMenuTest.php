@@ -3,11 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\StaffRole;
-use App\Filament\App\Pages\Tenancy\EditCompanyProfile;
-use App\Filament\App\Resources\Branches\BranchResource;
-use App\Filament\App\Resources\Categories\Pages\ListCategories;
-use App\Filament\App\Resources\MenuItems\MenuItemResource;
-use App\Filament\App\Resources\MenuItems\Pages\ListMenuItems;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Company;
@@ -17,15 +12,11 @@ use App\Models\OptionGroup;
 use App\Models\User;
 use App\Services\MenuBuilder;
 use App\Services\Ordering\OrderPlacer;
-use App\Support\MenuAccess;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -64,18 +55,17 @@ class BranchMenuTest extends TestCase
         DB::table('branch_user')->insert(['branch_id' => $this->tk->id, 'user_id' => $this->tkManager->id]);
     }
 
-    private function signIn(User $user): void
+    /** Back office API as this person. */
+    private function as(User $user): static
     {
-        $this->actingAs($user);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$user->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
     }
 
-    /** A row button of the Menu items list, for one record, as the signed-in person sees it. */
-    private function rowAction(string $name, MenuItem $record): Action
+    private function url(string $path): string
     {
-        return Livewire::test(ListMenuItems::class)->instance()->getTable()->getAction($name)->record($record);
+        return '/api/office/c/demo-cafe/'.$path;
     }
 
     /** Names on a branch's menu (what customers and the New order screen see). @return list<string> */
@@ -123,15 +113,12 @@ class BranchMenuTest extends TestCase
 
     public function test_a_manager_creates_items_for_their_own_branch(): void
     {
-        $this->signIn($this->tkManager);
         $category = Category::query()->whereNull('branch_id')->where('company_id', $this->company->id)->firstOrFail();
 
-        Livewire::test(ListMenuItems::class)
-            ->callAction('create', [
-                'name.km' => 'កាហ្វេដូង', 'name.en' => 'Coconut coffee',
-                'category_id' => $category->id, 'price' => '2.50', 'station' => 'bar',
-            ])
-            ->assertHasNoActionErrors();
+        $this->as($this->tkManager)->postJson($this->url('menu-items'), [
+            'type' => 'single', 'name' => ['km' => 'កាហ្វេដូង', 'en' => 'Coconut coffee'],
+            'category_id' => $category->id, 'price' => 250, 'station' => 'bar',
+        ])->assertCreated();
 
         $item = MenuItem::query()->where('name->en', 'Coconut coffee')->firstOrFail();
         $this->assertSame($this->tk->id, $item->branch_id);
@@ -141,14 +128,16 @@ class BranchMenuTest extends TestCase
 
     public function test_a_manager_cannot_put_an_item_in_the_company_or_another_branch(): void
     {
-        $this->signIn($this->tkManager);
+        $category = Category::query()->whereNull('branch_id')->value('id');
+        foreach (['company' => null, 'bkk' => $this->bkk->id] as $label => $wanted) {
+            $this->as($this->tkManager)->postJson($this->url('menu-items'), [
+                'branch_id' => $wanted, 'type' => 'single', 'name' => ['km' => 'ក', 'en' => "Sneaky {$label}"],
+                'category_id' => $category, 'price' => 100, 'station' => 'bar',
+            ])->assertCreated();
+        }
 
-        // The form refuses an empty or foreign branch; the save path forces their own anyway.
-        $this->assertSame($this->tk->id, MenuAccess::ownerBranchFor(null));
-        $this->assertSame($this->tk->id, MenuAccess::ownerBranchFor($this->bkk->id));
-        Livewire::test(ListMenuItems::class)
-            ->callAction('create', ['branch_id' => null, 'name.km' => 'ក', 'name.en' => 'Sneaky', 'category_id' => Category::query()->whereNull('branch_id')->value('id'), 'price' => '1', 'station' => 'bar'])
-            ->assertHasActionErrors(['branch_id' => 'required']);
+        // The save path always puts it in their own branch.
+        $this->assertSame([$this->tk->id], MenuItem::query()->where('name->en', 'like', 'Sneaky%')->pluck('branch_id')->unique()->values()->all());
     }
 
     public function test_a_manager_sees_company_items_read_only_and_never_other_branches_items(): void
@@ -158,45 +147,36 @@ class BranchMenuTest extends TestCase
         $bkkItem = MenuItem::query()->create(['company_id' => $this->company->id, 'branch_id' => $this->bkk->id, 'category_id' => $bkkCategory->id, 'name_km' => 'ក', 'name_en' => 'BKK secret', 'price' => 100, 'station' => 'bar']);
         $latte = MenuItem::query()->where('name->en', 'Iced latte')->firstOrFail();
 
-        $this->signIn($this->tkManager);
+        $rows = collect($this->as($this->tkManager)->getJson($this->url('menu-items?per_page=100'))->assertOk()->json('data.rows'))->keyBy('id');
+        $this->assertTrue($rows->has($tkItem->id));
+        $this->assertTrue($rows->has($latte->id));
+        $this->assertFalse($rows->has($bkkItem->id));
+        // Company item: view only. Their own item: can change.
+        $this->assertFalse($rows[$latte->id]['can_change']);
+        $this->assertTrue($rows[$tkItem->id]['can_change']);
 
-        Livewire::test(ListMenuItems::class)
-            ->assertCanSeeTableRecords([$tkItem, $latte])
-            ->assertCanNotSeeTableRecords([$bkkItem]);
-        // Company item: View only. Their own item: Edit.
-        $this->assertFalse($this->rowAction('edit', $latte)->isVisible());
-        $this->assertTrue($this->rowAction('view', $latte)->isVisible());
-        $this->assertTrue($this->rowAction('edit', $tkItem)->isVisible());
-        $this->assertFalse($this->rowAction('view', $tkItem)->isVisible());
-        $this->assertFalse(MenuItemResource::canEdit($latte));
-        $this->assertFalse(MenuItemResource::canDelete($latte));
+        $this->as($this->tkManager)->getJson($this->url("menu-items/{$bkkItem->id}"))->assertNotFound();
+        $this->as($this->tkManager)->deleteJson($this->url("menu-items/{$latte->id}"))->assertForbidden();
+        $this->as($this->tkManager)->postJson($this->url("menu-items/{$latte->id}/active"), ['is_active' => false])->assertForbidden();
+        $this->assertTrue($latte->fresh()->is_active);
 
-        Livewire::test(ListCategories::class)->assertCanNotSeeTableRecords([$bkkCategory]);
+        $this->assertNotContains($bkkCategory->id, array_column($this->as($this->tkManager)->getJson($this->url('categories'))->json('data.rows'), 'id'));
     }
 
     public function test_owner_ticks_where_a_company_item_is_sold(): void
     {
-        $this->signIn($this->owner);
         $category = Category::query()->whereNull('branch_id')->where('company_id', $this->company->id)->firstOrFail();
+        $payload = ['type' => 'single', 'name' => ['km' => 'តែ', 'en' => 'Lychee tea'], 'category_id' => $category->id, 'price' => 200, 'station' => 'bar'];
 
-        Livewire::test(ListMenuItems::class)
-            ->callAction('create', [
-                'name.km' => 'តែ', 'name.en' => 'Lychee tea', 'category_id' => $category->id,
-                'price' => '2', 'station' => 'bar', 'sold_at' => [$this->bkk->id],
-            ])
-            ->assertHasNoActionErrors();
+        $this->as($this->owner)->postJson($this->url('menu-items'), $payload + ['sold_at' => [$this->bkk->id]])->assertCreated();
 
         $item = MenuItem::query()->where('name->en', 'Lychee tea')->firstOrFail();
         $this->assertNull($item->branch_id);
         $this->assertContains('Lychee tea', $this->menuNames($this->bkk));
         $this->assertNotContains('Lychee tea', $this->menuNames($this->tk));
 
-        Livewire::test(ListMenuItems::class)
-            ->mountTableAction('edit', $item)
-            ->assertTableActionDataSet(['sold_at' => [$this->bkk->id]])
-            ->setTableActionData(['sold_at' => [$this->bkk->id, $this->tk->id]])
-            ->callMountedTableAction()
-            ->assertHasNoTableActionErrors();
+        $this->as($this->owner)->getJson($this->url("menu-items/{$item->id}"))->assertJsonPath('data.sold_at', [$this->bkk->id]);
+        $this->as($this->owner)->postJson($this->url("menu-items/{$item->id}"), $payload + ['sold_at' => [$this->bkk->id, $this->tk->id]])->assertOk();
 
         $this->assertContains('Lychee tea', $this->menuNames($this->tk));
     }
@@ -208,10 +188,10 @@ class BranchMenuTest extends TestCase
         $item->optionGroups()->attach($group);
         $company = Category::query()->whereNull('branch_id')->where('company_id', $this->company->id)->firstOrFail();
 
-        $this->signIn($this->owner);
-        Livewire::test(ListMenuItems::class)
-            ->callTableAction('share', $item, ['category_id' => $company->id, 'sold_at' => [$this->bkk->id, $this->tk->id]])
-            ->assertHasNoTableActionErrors();
+        // Managers may not.
+        $this->as($this->tkManager)->postJson($this->url("menu-items/{$item->id}/share"), ['category_id' => $company->id, 'sold_at' => [$this->tk->id]])->assertForbidden();
+
+        $this->as($this->owner)->postJson($this->url("menu-items/{$item->id}/share"), ['category_id' => $company->id, 'sold_at' => [$this->bkk->id, $this->tk->id]])->assertOk();
 
         $item->refresh();
         $this->assertNull($item->branch_id);
@@ -230,19 +210,19 @@ class BranchMenuTest extends TestCase
 
     public function test_company_wide_pages_are_owner_only(): void
     {
-        $this->signIn($this->tkManager);
-        $this->assertFalse(EditCompanyProfile::canView($this->company));
-        $this->assertFalse(BranchResource::canCreate());
+        $this->as($this->tkManager)->getJson($this->url('settings'))->assertForbidden();
+        $this->as($this->tkManager)->getJson($this->url('plan'))->assertForbidden();
+        $this->as($this->tkManager)->postJson($this->url('branches'), ['name' => 'X', 'day_ends_at' => '04:00'])->assertForbidden();
+        $this->as($this->tkManager)->getJson($this->url('branches'))->assertJsonPath('data.can_create', false);
 
-        $this->signIn($this->owner);
-        $this->assertTrue(EditCompanyProfile::canView($this->company));
+        $this->as($this->owner)->getJson($this->url('settings'))->assertOk();
     }
 
     public function test_a_manager_of_a_one_branch_restaurant_cannot_add_branches(): void
     {
         $this->tk->delete();
-        $this->signIn($this->tkManager);
 
-        $this->assertFalse(BranchResource::canCreate());
+        $this->as($this->tkManager)->getJson($this->url('branches'))->assertJsonPath('data.can_create', false);
+        $this->as($this->tkManager)->postJson($this->url('branches'), ['name' => 'X', 'day_ends_at' => '04:00'])->assertForbidden();
     }
 }

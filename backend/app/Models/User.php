@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\StaffRole;
 use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,10 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable implements FilamentUser, HasTenants
+class User extends Authenticatable implements FilamentUser
 {
     use HasApiTokens, HasFactory, Notifiable;
 
@@ -72,19 +70,11 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             return false;
         }
 
-        return match ($panel->getId()) {
-            'admin' => $this->is_platform_admin,
-            // Anyone may sign in to /app; with no company yet they are sent to "Register your restaurant".
-            'app' => true,
-            default => false,
-        };
+        // Filament is only the Roumdoul team panel now; restaurants use the Next.js back office (/office).
+        return $panel->getId() === 'admin' && $this->is_platform_admin;
     }
 
-    public function getTenants(Panel $panel): array|Collection
-    {
-        return $this->backOfficeCompanies()->orderBy('name')->get();
-    }
-
+    /** May open this restaurant's back office (/office/{slug}): an active owner or manager. */
     public function canAccessTenant(Model $tenant): bool
     {
         return $this->backOfficeCompanies()->whereKey($tenant->getKey())->exists();

@@ -6,10 +6,6 @@ use App\Enums\Feature;
 use App\Enums\InvoiceStatus;
 use App\Filament\Admin\Pages\PaymentSettings;
 use App\Filament\Admin\Resources\PlanInvoices\Pages\ListPlanInvoices;
-use App\Filament\App\Pages\Tenancy\RegisterCompany;
-use App\Filament\App\Pages\YourPlan;
-use App\Filament\App\Resources\Categories\Pages\ListCategories;
-use App\Filament\App\Resources\DailySales\Pages\ListDailySales;
 use App\Models\Category;
 use App\Models\Company;
 use App\Models\DiningTable;
@@ -86,27 +82,23 @@ class PlanBillingTest extends TestCase
         ]);
     }
 
-    /** Livewire temporary uploads need the real clock. */
-    private function withRealTime(callable $callback): void
-    {
-        $frozen = now()->copy();
-        Carbon::setTestNow();
-        $callback();
-        Carbon::setTestNow($frozen);
-    }
-
     private function plan(string $code): Plan
     {
         return Plan::query()->where('code', $code)->firstOrFail();
     }
 
-    private function asOwner(): void
+    /** Back office API as a person (the owner by default). */
+    private function office(?User $user = null): static
     {
         $this->app['auth']->forgetGuards();
-        $this->actingAs($this->owner, 'web');
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company->fresh());
-        Filament::bootCurrentPanel();
+        $token = ($user ?? $this->owner)->createToken('t', ['office'])->plainTextToken;
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json']);
+    }
+
+    private function url(string $path): string
+    {
+        return '/api/office/c/demo-cafe/'.$path;
     }
 
     private function asAdmin(): void
@@ -162,11 +154,8 @@ class PlanBillingTest extends TestCase
 
     public function test_owner_asks_to_upgrade_sends_the_screenshot_and_the_team_confirms(): void
     {
-        $this->asOwner();
-
-        Livewire::test(YourPlan::class)
-            ->callAction('changePlan', ['plan_id' => $this->plan('pro')->id, 'interval' => 'monthly', 'accept_terms' => true])
-            ->assertHasNoActionErrors();
+        $this->office()->postJson($this->url('plan/change'), ['plan_id' => $this->plan('pro')->id, 'interval' => 'monthly', 'accept_terms' => true])
+            ->assertOk()->assertJsonPath('data.message', 'Please pay $10.32. Pro starts as soon as we confirm it.');
 
         $invoice = $this->company->planInvoices()->sole();
         $this->assertSame(PlanInvoice::KIND_UPGRADE, $invoice->kind);
@@ -176,10 +165,10 @@ class PlanBillingTest extends TestCase
         $this->assertSame('starter', $this->company->fresh()->subscription->plan->code);
         $this->assertTeamTold('Upgrade requested', 'Demo Café', '012 345 678', '@democafe', '$10.32', 'INV-');
 
-        $this->withRealTime(fn () => Livewire::test(YourPlan::class)
-            ->callAction('paid', ['invoice_id' => $invoice->id, 'proof_path' => UploadedFile::fake()->image('aba.png', 300, 600), 'note' => 'From Sokha'])
-            ->assertHasNoActionErrors());
+        Storage::fake('public');
+        $this->office()->post($this->url('plan/proof'), ['invoice_id' => $invoice->id, 'proof' => UploadedFile::fake()->image('aba.png', 300, 600), 'note' => 'From Sokha'])->assertOk();
         $this->assertNotNull($invoice->fresh()->proof_sent_at);
+        $this->assertStringStartsWith('payment-proofs/', $invoice->fresh()->proof_path);
         $this->assertTeamTold('Payment sent', 'From Sokha');
 
         $this->asAdmin();
@@ -212,11 +201,8 @@ class PlanBillingTest extends TestCase
     public function test_downgrade_starts_at_renewal_with_the_new_price_and_can_be_cancelled(): void
     {
         $this->onPlan('pro', 'monthly', '2026-11-01');
-        $this->asOwner();
 
-        Livewire::test(YourPlan::class)
-            ->callAction('changePlan', ['plan_id' => $this->plan('starter')->id, 'interval' => 'monthly', 'accept_terms' => true])
-            ->assertHasNoActionErrors();
+        $this->office()->postJson($this->url('plan/change'), ['plan_id' => $this->plan('starter')->id, 'interval' => 'monthly', 'accept_terms' => true])->assertOk();
 
         $sub = $this->company->fresh()->subscription;
         $this->assertSame('pro', $sub->plan->code);
@@ -225,7 +211,8 @@ class PlanBillingTest extends TestCase
         $this->assertTeamTold('Downgrade scheduled');
 
         // Changed their mind, then downgraded again.
-        Livewire::test(YourPlan::class)->callAction('cancelDowngrade');
+        $this->office()->getJson($this->url('plan'))->assertJsonPath('data.subscription.scheduled_plan', 'Starter');
+        $this->office()->postJson($this->url('plan/keep'))->assertOk();
         $this->assertNull($this->company->fresh()->subscription->scheduled_plan_id);
         app(SubscriptionService::class)->change($this->company->fresh(), $this->plan('starter'), 'monthly', $this->owner);
 
@@ -265,16 +252,21 @@ class PlanBillingTest extends TestCase
         $this->assertSame(0, app(SubscriptionService::class)->flagOverdue(), 'told once');
         $this->assertTeamTold('read-only', '012 345 678');
 
-        $this->asOwner();
-        Livewire::test(ListCategories::class)->callAction('create', ['name.km' => 'នំ', 'name.en' => 'Cakes']);
+        $this->office()->postJson($this->url('categories'), ['name' => ['km' => 'នំ', 'en' => 'Cakes']])
+            ->assertStatus(423)->assertJsonPath('code', 'read_only');
         $this->assertFalse(Category::query()->where('name->en', 'Cakes')->exists());
-        $this->get('/app/demo-cafe')->assertOk()->assertSee('Read-only');
+        $this->office()->getJson($this->url('context'))->assertOk()->assertJsonPath('data.read_only', true)->assertJsonPath('data.billing.late', true);
 
         // Paying still works while read-only.
-        $this->withRealTime(fn () => Livewire::test(YourPlan::class)
-            ->callAction('paid', ['invoice_id' => $invoice->id, 'proof_path' => UploadedFile::fake()->image('aba.png', 300, 600)])
-            ->assertHasNoActionErrors());
+        Storage::fake('public');
+        $this->office()->post($this->url('plan/proof'), ['invoice_id' => $invoice->id, 'proof' => UploadedFile::fake()->image('aba.png', 300, 600)])->assertOk();
         $this->assertNotNull($invoice->fresh()->proof_sent_at);
+
+        // Staff screens are not the back office: a cashier still works.
+        $this->app['auth']->forgetGuards();
+        $staff = $this->postJson('/api/staff/login', ['email' => 'cashier@roumdoul.test', 'password' => 'password'])->json('data.token');
+        $branch = $this->company->branches()->value('id');
+        $this->withToken($staff)->postJson("/api/staff/branches/{$branch}/shift", ['opening_cash_usd' => 0, 'opening_cash_khr' => 0])->assertSuccessful();
 
         // Guests can still order.
         $table = DiningTable::query()->where('company_id', $this->company->id)->where('name', 'T1')->firstOrFail();
@@ -308,8 +300,8 @@ class PlanBillingTest extends TestCase
         Http::assertNotSent(fn (Request $request) => ($request['chat_id'] ?? null) === '-100shop');
 
         // Owner: export locked with a hint.
-        $this->asOwner();
-        Livewire::test(ListDailySales::class)->assertActionDisabled('export_orders');
+        $this->office()->getJson($this->url('daily-sales'))->assertJsonPath('data.can_export', false);
+        $this->office()->get($this->url('daily-sales/export?type=orders&from=2026-10-01&to=2026-10-16'))->assertForbidden();
 
         // Back on Pro: everything is there again at once, nothing was deleted.
         $this->onPlan('pro', 'monthly', '2026-11-01');
@@ -338,23 +330,18 @@ class PlanBillingTest extends TestCase
     public function test_new_restaurant_is_announced_to_the_team(): void
     {
         Carbon::setTestNow();
+        Storage::fake('public');
         $newOwner = User::factory()->create(['name' => 'Sokha']);
-        $this->actingAs($newOwner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant(null, isQuiet: true);
 
-        Livewire::test(RegisterCompany::class)
-            ->fillForm([
-                'name' => 'Riverside Coffee',
-                'logo_path' => UploadedFile::fake()->image('logo.png', 200, 200),
-                'phone' => '099 888 777',
-                'contact_telegram' => '@riverside',
-                'accept_terms' => true,
-                'branch_name' => 'Riverside',
-                'currency' => 'USD',
-            ])
-            ->call('register')
-            ->assertHasNoFormErrors();
+        $this->office($newOwner)->post('/api/office/companies', [
+            'name' => 'Riverside Coffee',
+            'logo' => UploadedFile::fake()->image('logo.png', 200, 200),
+            'phone' => '099 888 777',
+            'contact_telegram' => '@riverside',
+            'accept_terms' => '1',
+            'branch_name' => 'Riverside',
+            'currency' => 'USD',
+        ])->assertCreated();
 
         $this->assertSame('@riverside', Company::query()->where('name', 'Riverside Coffee')->value('contact_telegram'));
         $this->assertTeamTold('New restaurant signed up', 'Riverside Coffee', '099 888 777', '@riverside', 'Sokha');
@@ -371,34 +358,38 @@ class PlanBillingTest extends TestCase
 
         app(SubscriptionService::class)->change($this->company, $this->plan('pro'), 'monthly', $this->owner);
 
-        $this->asOwner();
-        $this->get('/app/demo-cafe/your-plan')->assertOk()
-            ->assertSee('ROUMDOUL CO LTD')->assertSee('000 123 456')->assertSee('$10.32');
+        $this->office()->getJson($this->url('plan'))->assertOk()
+            ->assertJsonPath('data.payment.account_name', 'ROUMDOUL CO LTD')
+            ->assertJsonPath('data.payment.account_number', '000 123 456')
+            ->assertJsonPath('data.pending.0.amount', '$10.32');
+        $this->office()->getJson($this->url('context'))->assertJsonPath('data.pending_invoices', 1);
 
+        // Kitchen staff cannot open the back office at all; a manager cannot see the plan.
         $kitchen = User::query()->where('email', 'kitchen@roumdoul.test')->firstOrFail();
-        $this->actingAs($kitchen);
-        $this->assertFalse(YourPlan::canAccess());
+        $this->office($kitchen)->getJson($this->url('plan'))->assertForbidden();
+        $manager = User::factory()->create();
+        $this->company->memberships()->create(['user_id' => $manager->id, 'role' => 'manager', 'is_active' => true]);
+        $this->office($manager)->getJson($this->url('plan'))->assertForbidden();
     }
 
     public function test_owner_sees_the_terms_again_and_must_agree_before_confirming(): void
     {
-        $this->asOwner();
         $pro = $this->plan('pro');
 
         // The key terms of this exact change, right above Confirm.
-        Livewire::test(YourPlan::class)
-            ->mountAction('changePlan')
-            ->fillForm(['plan_id' => $pro->id, 'interval' => 'monthly'])
-            ->assertMountedActionModalSee(['Before you confirm', 'You pay $10.32 now', 'not refunded', 'read-only', 'Terms and conditions'])
-            // Not ticked: nothing happens.
-            ->callMountedAction()
-            ->assertHasActionErrors(['accept_terms' => 'accepted']);
+        $quote = $this->office()->getJson($this->url("plan/quote?plan_id={$pro->id}&interval=monthly"))->assertOk()->json('data');
+        $this->assertTrue($quote['needs_terms']);
+        $reminders = implode(' ', $quote['reminders']);
+        foreach (['You pay $10.32 now', 'not refunded', 'read-only'] as $text) {
+            $this->assertStringContainsString($text, $reminders);
+        }
+
+        // Not ticked: nothing happens.
+        $this->office()->postJson($this->url('plan/change'), ['plan_id' => $pro->id, 'interval' => 'monthly'])->assertStatus(422)->assertJsonValidationErrors('accept_terms');
         $this->assertSame(0, $this->company->planInvoices()->count());
         $this->assertSame(0, $this->company->termsAcceptances()->count());
 
-        Livewire::test(YourPlan::class)
-            ->callAction('changePlan', ['plan_id' => $pro->id, 'interval' => 'monthly', 'accept_terms' => true])
-            ->assertHasNoActionErrors();
+        $this->office()->postJson($this->url('plan/change'), ['plan_id' => $pro->id, 'interval' => 'monthly', 'accept_terms' => true])->assertOk();
 
         $accepted = $this->company->termsAcceptances()->sole();
         $this->assertSame(Terms::PLAN_CHANGE, $accepted->context);
@@ -409,33 +400,28 @@ class PlanBillingTest extends TestCase
 
         // Downgrade: the reminder says there is no refund.
         $this->onPlan('pro', 'monthly', '2026-11-01');
-        Livewire::test(YourPlan::class)
-            ->mountAction('changePlan')
-            ->fillForm(['plan_id' => $this->plan('starter')->id, 'interval' => 'monthly'])
-            ->assertMountedActionModalSee(['Starter starts on 1 Nov 2026', 'No refund for the rest of this period']);
+        $reminders = implode(' ', $this->office()->getJson($this->url('plan/quote?plan_id='.$this->plan('starter')->id.'&interval=monthly'))->json('data.reminders'));
+        $this->assertStringContainsString('Starter starts on 1 Nov 2026', $reminders);
+        $this->assertStringContainsString('No refund for the rest of this period', $reminders);
     }
 
     public function test_signing_up_requires_agreeing_to_the_terms_and_is_recorded(): void
     {
         Carbon::setTestNow();
+        Storage::fake('public');
         $newOwner = User::factory()->create();
-        $this->actingAs($newOwner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant(null, isQuiet: true);
-        $form = [
+        $form = fn () => [
             'name' => 'Terms Café',
-            'logo_path' => UploadedFile::fake()->image('logo.png', 200, 200),
+            'logo' => UploadedFile::fake()->image('logo.png', 200, 200),
             'phone' => '099 111 222',
             'branch_name' => 'Main',
             'currency' => 'USD',
         ];
 
-        Livewire::test(RegisterCompany::class)->fillForm($form)->call('register')
-            ->assertHasFormErrors(['accept_terms' => 'accepted']);
+        $this->office($newOwner)->post('/api/office/companies', $form())->assertStatus(422)->assertJsonValidationErrors('accept_terms');
         $this->assertFalse(Company::query()->where('name', 'Terms Café')->exists());
 
-        Livewire::test(RegisterCompany::class)->fillForm([...$form, 'accept_terms' => true])->call('register')
-            ->assertHasNoFormErrors();
+        $this->office($newOwner)->post('/api/office/companies', [...$form(), 'accept_terms' => '1'])->assertCreated();
 
         $company = Company::query()->where('name', 'Terms Café')->firstOrFail();
         $this->assertSame(Terms::SIGNUP, $company->termsAcceptances()->sole()->context);

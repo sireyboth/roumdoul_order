@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Resources\MenuItems\Pages\ListMenuItems;
 use App\Models\BranchMenuItem;
 use App\Models\Category;
 use App\Models\Company;
@@ -15,10 +14,8 @@ use App\Services\Billing\BillService;
 use App\Services\Billing\ShiftService;
 use App\Services\Reports\DailySales;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class ComboTest extends TestCase
@@ -213,40 +210,54 @@ class ComboTest extends TestCase
         $this->assertSame(0, $sold['Iced latte']->amount);
     }
 
+    /** Back office API as this person. */
+    private function officeAs(User $user): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$user->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+    }
+
     public function test_owner_builds_a_set_in_the_back_office(): void
     {
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
-
+        $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
         $coffee = MenuItem::query()->where('name->en', 'Iced Khmer coffee')->value('id');
         $tea = MenuItem::query()->where('name->en', 'Iced lemon tea')->value('id');
         $rice = MenuItem::query()->where('name->en', 'Fried rice')->value('id');
         $version = $this->company->fresh()->menu_version;
 
-        Livewire::test(ListMenuItems::class)
-            ->callAction('create', [
-                'type' => MenuItem::COMBO,
-                'name' => ['km' => 'ឈុតថ្ងៃត្រង់', 'en' => 'Lunch set'],
-                'category_id' => Category::query()->where('name->en', 'Sets')->value('id'),
-                'price' => '4.50',
-                'comboSteps' => [
-                    ['name' => ['km' => 'ម្ហូប', 'en' => 'Main'], 'choices' => [['menu_item_id' => $rice, 'extra_price' => '0']]],
-                    ['name' => ['km' => 'ភេសជ្ជៈ', 'en' => 'Drink'], 'choices' => [
-                        ['menu_item_id' => $coffee, 'extra_price' => '0'],
-                        ['menu_item_id' => $tea, 'extra_price' => '0.25'],
-                    ]],
-                ],
-            ])
-            ->assertHasNoFormErrors();
+        $this->officeAs($owner)->postJson('/api/office/c/demo-cafe/menu-items', [
+            'type' => MenuItem::COMBO,
+            'name' => ['km' => 'ឈុតថ្ងៃត្រង់', 'en' => 'Lunch set'],
+            'category_id' => Category::query()->where('name->en', 'Sets')->value('id'),
+            'price' => 450,
+            'combo_steps' => [
+                ['name' => ['km' => 'ម្ហូប', 'en' => 'Main'], 'choices' => [['menu_item_id' => $rice, 'extra_price' => 0]]],
+                ['name' => ['km' => 'ភេសជ្ជៈ', 'en' => 'Drink'], 'choices' => [
+                    ['menu_item_id' => $coffee, 'extra_price' => 0],
+                    ['menu_item_id' => $tea, 'extra_price' => 25],
+                ]],
+            ],
+        ])->assertCreated();
 
         $set = MenuItem::query()->where('name->en', 'Lunch set')->with('comboSteps.choices')->firstOrFail();
         $this->assertTrue($set->isCombo());
         $this->assertSame(450, $set->price);
         $this->assertSame('counter', $set->station->value);
         $this->assertSame(['Main', 'Drink'], $set->comboSteps->pluck('name_en')->all());
+        $this->assertSame(['ម្ហូប', 'ភេសជ្ជៈ'], $set->comboSteps->pluck('name_km')->all());
         $this->assertSame([0, 25], $set->comboSteps[1]->choices->pluck('extra_price')->all());
         $this->assertGreaterThan($version, $this->company->fresh()->menu_version);
+
+        // Editing keeps the steps (same ids) and their choices.
+        $detail = $this->officeAs($owner)->getJson("/api/office/c/demo-cafe/menu-items/{$set->id}")->assertOk()->json('data');
+        $this->assertCount(2, $detail['combo_steps']);
+        $this->officeAs($owner)->postJson("/api/office/c/demo-cafe/menu-items/{$set->id}", array_merge($detail, ['price' => 500, 'recipe' => []]))->assertOk();
+        $this->assertSame($set->comboSteps->pluck('id')->all(), $set->fresh()->comboSteps()->orderBy('sort_order')->pluck('id')->all());
+        $this->assertSame(500, $set->fresh()->price);
+
+        // A step needs at least one pick.
+        $detail['combo_steps'][0]['choices'] = [];
+        $this->officeAs($owner)->postJson("/api/office/c/demo-cafe/menu-items/{$set->id}", array_merge($detail, ['recipe' => []]))->assertStatus(422);
     }
 }

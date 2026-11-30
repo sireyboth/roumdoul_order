@@ -33,5 +33,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-write', fn (Request $request) => Limit::perMinute(20)->by('w|'.$request->route('token')));
         // Start page data (price list): read on every start page visit, always through the Next.js server, so one shared bucket.
         RateLimiter::for('public-site', fn () => Limit::perMinute(600)->by('site'));
+        // Back-office sign-in, sign-up and password reset (each email is also limited on its own).
+        RateLimiter::for('office-auth', fn () => Limit::perMinute(120)->by('office-auth'));
+
+        // Password reset links open the back office (Next.js /office/reset-password).
+        \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(
+            fn ($user, string $token) => config('tok.frontend_url').'/office/reset-password?token='.$token.'&email='.urlencode($user->email),
+        );
     }
 }

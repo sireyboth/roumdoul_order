@@ -145,7 +145,7 @@ class PlatformAlerts
 
         $text = implode("\n", array_filter([
             $title,
-            '🏪 <b>'.e($company->name).'</b> · /app/'.e($company->slug),
+            '🏪 <b>'.e($company->name).'</b> · /office/'.e($company->slug),
             $owner ? '👤 '.e($owner->name) : null,
             $contact ? implode(' · ', $contact) : '📞 no phone or Telegram given',
             '',

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Pages\CompareBranches;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DailyBranchSale;
@@ -14,10 +13,8 @@ use App\Services\Ordering\OrderPlacer;
 use App\Services\Reports\BranchComparison;
 use App\Services\Reports\SalesReport;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class CompareBranchesTest extends TestCase
@@ -39,10 +36,19 @@ class CompareBranchesTest extends TestCase
         $this->bkk = $this->company->branches()->firstOrFail();
         $this->tk = Branch::query()->create(['company_id' => $this->company->id, 'name' => 'Toul Kork', 'code' => 'TK', 'sort_order' => 2]);
 
-        $this->actingAs(User::query()->where('email', 'owner@roumdoul.test')->firstOrFail());
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
-        Filament::bootCurrentPanel();
+    }
+
+    /** Back office API as this person. */
+    private function officeAs(User $user): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$user->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+    }
+
+    private function owner(): User
+    {
+        return User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
     }
 
     private function onPlan(string $code): void
@@ -92,13 +98,17 @@ class CompareBranchesTest extends TestCase
         $this->assertNull(BranchComparison::change(100, 0));
 
         $this->onPlan('chain');
-        Livewire::test(CompareBranches::class)
-            ->assertOk()
-            ->assertSee(['BKK1', 'Toul Kork', '$400.00', '$300.00', '▲ 50%', '▼ 50%', 'Iced latte', 'Busy hours'])
-            ->call('setPeriod', '30')
-            ->assertSet('period', '30')
-            ->call('setPeriod', 'nonsense')
-            ->assertSet('period', '7');
+        $data = $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/compare')->assertOk()->json('data');
+        $this->assertSame(40000, $data['total']['net']);
+        $rows = collect($data['branches'])->keyBy('name');
+        $this->assertSame(30000, $rows['BKK1']['now']['net']);
+        $this->assertSame(50, $rows['BKK1']['change']);
+        $this->assertSame(-50, $rows['Toul Kork']['change']);
+        $this->assertSame('Iced latte', $rows['Toul Kork']['best'][0]['name']);
+        $this->assertCount(7, $rows['BKK1']['heat']);
+
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/compare?period=30')->assertJsonPath('data.period', '30');
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/compare?period=nonsense')->assertJsonPath('data.period', '7');
     }
 
     public function test_busy_hours_count_orders_in_the_restaurants_time_zone(): void
@@ -123,10 +133,14 @@ class CompareBranchesTest extends TestCase
     public function test_it_is_a_chain_plan_feature_and_needs_two_branches(): void
     {
         // Pro plan: the page is there but locked.
-        Livewire::test(CompareBranches::class)->assertSee('Available on')->assertDontSee('Side by side');
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/context')
+            ->assertJsonPath('data.features.multi_branch_reports.allowed', false)
+            ->assertJsonPath('data.can.compare_branches', true);
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/compare')->assertForbidden()->assertJsonPath('code', 'feature_not_in_plan');
 
         // One branch: nothing to compare, so no page.
         $this->tk->delete();
-        $this->assertFalse(CompareBranches::canAccess());
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/context')->assertJsonPath('data.can.compare_branches', false);
+        $this->officeAs($this->owner())->getJson('/api/office/c/demo-cafe/compare')->assertForbidden();
     }
 }

@@ -32,7 +32,7 @@ class SignInBlock
 
         return $user->is_platform_admin
             ? null
-            : 'This account cannot open the Roumdoul admin. Restaurant owners and managers sign in at /app.';
+            : 'This account cannot open the Roumdoul admin. Restaurant owners and managers sign in to the back office at /office.';
     }
 
     /** /app back office: owners and managers. People with no restaurant yet may sign in to register one. */

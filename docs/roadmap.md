@@ -32,7 +32,7 @@ Goal of **Step 1**: sellable to real cafés and restaurants. Step 2 adds feature
 ## Done
 
 ### Step 0 – foundation
-Multi-tenant Filament back office, platform admin, plans & limits, self sign-up with 14-day trial, branches, table areas, tables with QR (show/download/regenerate, add many), menu with Khmer/English names, option groups with price deltas, per-branch availability/price/sold-out, staff with roles and manager PIN, audit log, cached public menu API, Next.js customer menu with cart (USD + riel).
+Multi-tenant back office (Next.js /office), platform admin, plans & limits, self sign-up with 14-day trial, branches, table areas, tables with QR (show/download/regenerate, add many), menu with Khmer/English names, option groups with price deltas, per-branch availability/price/sold-out, staff with roles and manager PIN, audit log, cached public menu API, Next.js customer menu with cart (USD + riel).
 
 ### Step 1 part A – ordering
 `table_sessions`, `orders`, `order_items`, `service_requests`; `OrderPlacer` (server-side pricing, option validation, sold-out/hidden checks, idempotency, daily numbering, business date); customer send order / tracking / call waiter / request bill; staff login (Sanctum); kitchen & bar board; waiter board with sold-out toggle; Filament Orders page with cancel + reason; Telegram new-order alert. 45 backend tests.
@@ -82,7 +82,7 @@ Rules decided with the owner (13 Oct 2026):
 - **Upgrade**: pay only the difference for the days left, `(new − old) × days left ÷ days in period`, in cents, rounded down (Starter $19 → Pro $39 on day 16 of 31 = $10.32). Starts once the payment is confirmed; renewal date unchanged. Monthly → yearly starts a new year now: yearly price minus the unused part of the month.
 - **Downgrade**: at the **next renewal**, **no refund**; can be cancelled until then.
 - Price **snapshot** on each subscription; a plan change ends the row and starts a new one (history kept). Invoices (`plan_invoices`) never deleted, voided with a reason.
-- Both ways: the Roumdoul team in `/admin > Restaurants > Change plan` (can mark "already paid"), the owner on `/app > Your plan` (pays with the ABA QR from `/admin > Payment settings`, "I have paid" + screenshot). The team confirms in `/admin > Plan invoices`.
+- Both ways: the Roumdoul team in `/admin > Restaurants > Change plan` (can mark "already paid"), the owner on `/office > Your plan` (pays with the ABA QR from `/admin > Payment settings`, "I have paid" + screenshot). The team confirms in `/admin > Plan invoices`.
 - Renewal invoices 3 days before the period ends (`subscriptions:run`, hourly). **Not paid 3 days after the due date: back office read-only** (orders and staff screens keep working) until paid.
 - Every step goes to the team Telegram group with the restaurant's phone / Telegram (`PLATFORM_TELEGRAM_CHAT_ID`). Sign-up asks for phone (required) and Telegram.
 
@@ -90,7 +90,7 @@ Later: automatic KHQR payment check; reminders to the owner by Telegram or SMS (
 
 ## Stock ✅ done (25 Nov 2026)
 
-`Feature::Inventory` (Pro and Chain in the seed). Ingredients with units that build on each other (box → bottle → ml), recipes on menu items and options (extra, swap, or only on one item), automatic deduction when an order is placed and give-back on cancel, batches with use-by dates (first to expire, first out) and printed "Use by" labels, suppliers that prefill their last delivery, waste and counts, High / Medium / Low alerts, stock dashboard with comparison to the period before (value, used, food cost %, waste, deliveries, count differences, most used), CSV / Excel import and export (items, recipes, stock-in sheet, movements). New staff role **Stock keeper**. Staff `/staff/stock`, back office `/app > Stock`.
+`Feature::Inventory` (Pro and Chain in the seed). Ingredients with units that build on each other (box → bottle → ml), recipes on menu items and options (extra, swap, or only on one item), automatic deduction when an order is placed and give-back on cancel, batches with use-by dates (first to expire, first out) and printed "Use by" labels, suppliers that prefill their last delivery, waste and counts, High / Medium / Low alerts, stock dashboard with comparison to the period before (value, used, food cost %, waste, deliveries, count differences, most used), CSV / Excel import and export (items, recipes, stock-in sheet, movements). New staff role **Stock keeper**. Staff `/staff/stock`, back office `/office > Stock`.
 
 **Change (25 Nov 2026): stock work moved to the staff screen.** Staff (owner, manager, stock keeper) add and edit items and suppliers, see the full history and import / export Excel on `/staff/stock` (tabs Stock / Items / Suppliers / History). The back office keeps only the Stock dashboard and Stock movements (view only + export) and recipes on the menu. No manager PIN on stock any more; owner-set permissions per role are planned.
 

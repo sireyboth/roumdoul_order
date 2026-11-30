@@ -95,7 +95,7 @@ Indexes: `UNIQUE (key)`
 
 ### `companies`
 
-A restaurant business = Filament tenant. Holds currency, riel rate, VAT/service %, status/trial, `menu_version`, Telegram chat id, link to coreos.
+A restaurant business = back-office tenant (`/office/{slug}`). Holds currency, riel rate, VAT/service %, status/trial, `menu_version`, Telegram chat id, link to coreos.
 
 | Column | Type | Null | Default | References |
 |---|---|---|---|---|
@@ -569,7 +569,7 @@ Indexes: `(branch_id, status)`
 
 1. **Money:** integers in minor units only. Totals are always recomputed on the server.
 2. **Snapshots:** `order_items` copies names, prices and options; bills copy the riel rate, VAT and service charge %, and payments copy the riel rate. Editing the menu or the rate never changes history.
-3. **Tenant isolation:** every query in the back office is scoped to the Filament tenant through each model's `company()` relation. Public endpoints find company and branch **only** from the table's `qr_token`. Staff API checks membership with `App\Support\StaffAccess`.
+3. **Tenant isolation:** every back-office API query is scoped to the current company (`App\Support\Tenant`, `TenantScope`, `BranchScope`, `MenuAccess`). Public endpoints find company and branch **only** from the table's `qr_token`. Staff API checks membership with `App\Support\StaffAccess`.
 4. **Idempotency:** a retried "Send order" or payment with the same key returns the existing record.
 5. **Locks:** always in the order branch → table → bill. Placing an order locks the branch (daily numbering) and the table (one open session per table); a payment locks the table and the bill, so a new order can never join a visit that is being closed.
 6. **Business date:** `Branch::businessDate()` uses the company timezone and the branch `day_ends_at` cutoff.

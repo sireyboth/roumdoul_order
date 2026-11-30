@@ -3,11 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
-use App\Filament\App\Resources\DailySales\Pages\ListDailySales;
-use App\Filament\App\Widgets\BestSellers;
-use App\Filament\App\Widgets\PaymentMethodsChart;
-use App\Filament\App\Widgets\SalesChart;
-use App\Filament\App\Widgets\SalesOverview;
 use App\Models\Bill;
 use App\Models\Branch;
 use App\Models\Company;
@@ -24,11 +19,9 @@ use App\Services\Ordering\OrderPlacer;
 use App\Services\Reports\CsvExport;
 use App\Services\Reports\DailySales;
 use Database\Seeders\DatabaseSeeder;
-use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class ReportsTest extends TestCase
@@ -200,22 +193,23 @@ class ReportsTest extends TestCase
         $date = $this->busyDay();
         app(DailySales::class)->rebuild($this->branch->id, $date);
         $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
+        $office = function () use ($owner) {
+            $this->app['auth']->forgetGuards();
 
-        $this->actingAs($owner)->get('/app/demo-cafe')->assertOk();
-        $this->actingAs($owner)->get('/app/demo-cafe/daily-sales')->assertOk()->assertSee('$9.97');
+            return $this->withHeaders(['Authorization' => 'Bearer '.$owner->createToken('t', ['office'])->plainTextToken, 'Accept' => 'application/json']);
+        };
 
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->company);
+        $dashboard = $office()->getJson('/api/office/c/demo-cafe/dashboard')->assertOk()->json('data');
+        $this->assertSame(997, $dashboard['stats']['today_net']);
+        $this->assertSame(2, $dashboard['stats']['today_bills']);
+        $this->assertSame(600, collect($dashboard['best'])->firstWhere('name', 'Fried rice')['amount']);
+        $this->assertCount(14, $dashboard['chart']);
+        $this->assertSame(['cash', 'khqr', 'card', 'other'], array_column($dashboard['methods'], 'key'));
 
-        // Dashboard widgets load lazily, so they are checked one by one.
-        Livewire::test(SalesOverview::class)->assertSee('Sales today')->assertSee('$9.97')->assertSee('2 bills');
-        Livewire::test(BestSellers::class)->assertSee('Fried rice')->assertSee('$6.00');
-        Livewire::test(SalesChart::class)->assertOk();
-        Livewire::test(PaymentMethodsChart::class)->assertOk();
+        $daily = $office()->getJson('/api/office/c/demo-cafe/daily-sales')->assertOk();
+        $daily->assertJsonPath('data.rows.0.net', 997)->assertJsonPath('data.totals.net', 997)->assertJsonPath('data.can_export', true);
 
-        Livewire::test(ListDailySales::class)
-            ->callAction('export_orders', data: ['from' => $date, 'to' => $date])
-            ->assertHasNoActionErrors()
-            ->assertFileDownloaded("demo-cafe-orders-{$date}-to-{$date}.csv");
+        $download = $office()->get("/api/office/c/demo-cafe/daily-sales/export?type=orders&from={$date}&to={$date}")->assertOk();
+        $this->assertStringContainsString("demo-cafe-orders-{$date}-to-{$date}.csv", (string) $download->headers->get('content-disposition'));
     }
 }
