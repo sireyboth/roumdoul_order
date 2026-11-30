@@ -12,6 +12,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Customers and owners all reach Laravel through the Next.js server (and the
+        // platform load balancer), so trust the proxy chain and read the real visitor
+        // IP from X-Forwarded-For. Without this every request shares one IP and trips
+        // the per-IP sign-in / password-reset limits for everyone.
+        $middleware->trustProxies(at: '*');
+
         // Back office API: /api/office/c/{company}/... (a signed-in owner or manager of that company).
         $middleware->alias([
             'office' => \App\Http\Middleware\OfficeTenant::class,
