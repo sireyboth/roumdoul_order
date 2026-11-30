@@ -3,6 +3,7 @@
 namespace App\Services\Ordering;
 
 use App\Models\Branch;
+use App\Support\SecurityLog;
 
 /**
  * "Is this phone in the shop?" for branches that only take QR orders on site.
@@ -27,14 +28,14 @@ final class LocationCheck
         }
 
         if (! $location) {
-            self::fail('location_required', 'Please allow location so we can check you are in the shop.');
+            self::fail($branch, 'location_required', 'Please allow location so we can check you are in the shop.');
         }
 
         $distance = self::distanceTo($branch, $location);
         $bonus = min(self::MAX_ACCURACY_BONUS_M, max(0, (int) round((float) ($location['accuracy'] ?? 0))));
 
         if ($distance > $branch->order_radius_m + $bonus) {
-            self::fail('location_too_far', 'You seem to be outside the shop. Orders can only be sent from inside. If you are here, please ask a staff member.');
+            self::fail($branch, 'location_too_far', 'You seem to be outside the shop. Orders can only be sent from inside. If you are here, please ask a staff member.', $distance);
         }
 
         return $distance;
@@ -72,8 +73,19 @@ final class LocationCheck
     }
 
     /** 422 with a machine-readable code, so the phone can show the right help in Khmer or English. */
-    private static function fail(string $code, string $message): never
+    private static function fail(Branch $branch, string $code, string $message, ?int $distance = null): never
     {
+        // Many refusals for one table = someone sending from home (a shared or photographed QR).
+        SecurityLog::record(SecurityLog::LOCATION_REFUSED, [
+            'company_id' => $branch->company_id,
+            'subject' => 'branch:'.$branch->id,
+            'context' => array_filter([
+                'code' => $code,
+                'distance_m' => $distance,
+                'token' => request()?->route('token') ? mb_substr((string) request()->route('token'), 0, 8).'…' : null,
+            ], fn ($v) => $v !== null),
+        ]);
+
         abort(response()->json([
             'message' => $message,
             'code' => $code,

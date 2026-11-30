@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Support\SecurityLog;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
@@ -27,6 +28,13 @@ class OfficeTenant
             : null;
 
         if (! $company instanceof Company) {
+            SecurityLog::record(SecurityLog::ACCESS_DENIED, [
+                'user_id' => $user instanceof User ? $user->id : null,
+                'email' => $user instanceof User ? $user->email : null,
+                'subject' => 'office:'.mb_substr($slug, 0, 100),
+                'context' => ['reason' => 'not_member', 'path' => $request->path()],
+            ]);
+
             return response()->json(['message' => 'You cannot open this restaurant\'s back office.', 'code' => 'no_access'], 403);
         }
 

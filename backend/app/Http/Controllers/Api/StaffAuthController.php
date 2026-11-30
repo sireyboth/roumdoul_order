@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Membership;
 use App\Models\User;
 use App\Support\Live;
+use App\Support\SecurityLog;
 use App\Support\SignInBlock;
 use App\Support\StaffAccess;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ class StaffAuthController extends Controller
         $key = 'staff-login|'.strtolower($data['email']).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($key, 8)) {
+            SecurityLog::record(SecurityLog::LOGIN_LOCKED, ['email' => $data['email'], 'subject' => 'staff-login']);
             throw ValidationException::withMessages(['email' => 'Too many attempts. Please wait a minute and try again.']);
         }
 
@@ -38,6 +40,12 @@ class StaffAuthController extends Controller
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
+            SecurityLog::record(SecurityLog::LOGIN_FAILED, [
+                'email' => $data['email'],
+                'user_id' => $user?->id,
+                'subject' => 'staff-login',
+                'context' => ['known_email' => $user !== null],
+            ]);
             throw ValidationException::withMessages(['email' => 'Email or password is wrong.']);
         }
 

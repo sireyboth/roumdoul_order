@@ -251,6 +251,25 @@ Who changed what: every create/update/delete of audited models, order status cha
 
 Indexes: `(company_id, created_at)`, `(subject_type, subject_id)`
 
+### `security_events`
+
+Refused or suspicious requests, written by `App\Support\SecurityLog`: `login_failed`, `login_locked`, `pin_failed`, `access_denied` (another restaurant's branch / back office, or a role refusal), `rate_limited`, `location_refused`, `order_cap`. Read by `security:watch` (Telegram alerts to the Roumdoul team) and /admin → Security events. At most 20 rows per event per IP per minute. Not money rows: pruned after 90 days (`model:prune`, daily).
+
+| Column | Type | Null | Default | References |
+|---|---|---|---|---|
+| `id` | integer |  |  |  |
+| `event` | varchar(40) |  |  |  |
+| `company_id` | integer | yes |  | companies.id (no constraint) |
+| `user_id` | integer | yes |  | users.id (no constraint) |
+| `email` | varchar | yes |  | the email typed, even if no account has it |
+| `ip` | varchar(45) | yes |  | real visitor IP (X-Forwarded-For through the Next.js proxy) |
+| `subject` | varchar(120) | yes |  | what was targeted: `staff-login`, `office:<slug>`, `branch:<id>`, `table:<id>`, `token:<first 8>…`, `company:<id>` |
+| `user_agent` | varchar | yes |  |  |
+| `context` | json | yes |  | e.g. `reason`, `limiter`, `code`, `distance_m`, `path` |
+| `created_at` | datetime |  | CURRENT_TIMESTAMP |  |
+
+Indexes: `(event, created_at)`, `(company_id, created_at)`, `(created_at)`
+
 ## Branches & tables
 
 ### `branches`

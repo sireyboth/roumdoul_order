@@ -127,8 +127,19 @@ class PlatformAlerts
             : ' (restaurant, agreed to Terms v'.e(Terms::version()).')');
     }
 
+    /**
+     * A possible attack or staff fraud (App\Services\Security\SecurityWatch). $company is
+     * empty when no restaurant is known, e.g. wrong passwords for an email nobody has.
+     *
+     * @param  array<int, string|null>  $lines  already HTML-escaped
+     */
+    public function security(string $title, ?Company $company, array $lines, string $todo): void
+    {
+        $this->send($title, $company, $lines, $todo);
+    }
+
     /** @param  array<int, string|null>  $lines */
-    private function send(string $title, Company $company, array $lines, ?string $todo = null): void
+    private function send(string $title, ?Company $company, array $lines, ?string $todo = null): void
     {
         $chat = config('services.telegram.platform_chat_id');
 
@@ -136,18 +147,18 @@ class PlatformAlerts
             return;
         }
 
-        $owner = $company->users()->wherePivot('role', StaffRole::Owner->value)->orderBy('company_user.id')->first();
-        $contact = array_filter([
+        $owner = $company?->users()->wherePivot('role', StaffRole::Owner->value)->orderBy('company_user.id')->first();
+        $contact = $company ? array_filter([
             $company->phone ? '📞 '.e($company->phone) : null,
             $company->contact_telegram ? '✈️ '.e($company->contact_telegram) : null,
             ($company->email ?? $owner?->email) ? '✉️ '.e($company->email ?? $owner?->email) : null,
-        ]);
+        ]) : [];
 
         $text = implode("\n", array_filter([
             $title,
-            '🏪 <b>'.e($company->name).'</b> · /office/'.e($company->slug),
+            $company ? '🏪 <b>'.e($company->name).'</b> · /office/'.e($company->slug) : null,
             $owner ? '👤 '.e($owner->name) : null,
-            $contact ? implode(' · ', $contact) : '📞 no phone or Telegram given',
+            $company ? ($contact ? implode(' · ', $contact) : '📞 no phone or Telegram given') : null,
             '',
             ...$lines,
             $todo ? "\n👉 ".e($todo) : null,

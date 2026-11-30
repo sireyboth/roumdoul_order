@@ -39,6 +39,20 @@ final class StaffAccess
     {
         $membership = self::membership($user, $branch);
 
+        if (! $membership || ($roles !== [] && ! in_array($membership->role, $roles, true))) {
+            // Another restaurant's branch is the serious one; a role refusal is usually an old screen.
+            SecurityLog::record(SecurityLog::ACCESS_DENIED, [
+                'company_id' => $branch->company_id,
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'subject' => 'branch:'.$branch->id,
+                'context' => [
+                    'reason' => $membership ? 'role' : 'not_member',
+                    'path' => request()?->path(),
+                ],
+            ]);
+        }
+
         abort_if(! $membership, 403, 'You do not work at this branch.');
         abort_if($roles !== [] && ! in_array($membership->role, $roles, true), 403, 'Your role cannot do this.');
 

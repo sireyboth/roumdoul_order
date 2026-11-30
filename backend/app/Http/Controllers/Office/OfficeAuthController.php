@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Services\CompanyProvisioner;
 use App\Services\Subscriptions\PlatformAlerts;
+use App\Support\SecurityLog;
 use App\Support\SignInBlock;
 use App\Support\Terms;
 use App\Support\Uploads;
@@ -36,6 +37,7 @@ class OfficeAuthController extends Controller
         $key = 'office-login|'.strtolower($data['email']).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($key, 8)) {
+            SecurityLog::record(SecurityLog::LOGIN_LOCKED, ['email' => $data['email'], 'subject' => 'office-login']);
             throw ValidationException::withMessages(['email' => 'Too many attempts. Please wait a minute and try again.']);
         }
 
@@ -43,6 +45,12 @@ class OfficeAuthController extends Controller
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
+            SecurityLog::record(SecurityLog::LOGIN_FAILED, [
+                'email' => $data['email'],
+                'user_id' => $user?->id,
+                'subject' => 'office-login',
+                'context' => ['known_email' => $user !== null],
+            ]);
             throw ValidationException::withMessages(['email' => 'Email or password is wrong.']);
         }
 
@@ -120,6 +128,7 @@ class OfficeAuthController extends Controller
 
         $key = 'office-forgot|'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
+            SecurityLog::record(SecurityLog::RATE_LIMITED, ['email' => $data['email'], 'subject' => 'password-reset']);
             throw ValidationException::withMessages(['email' => 'Too many attempts. Please wait a minute and try again.']);
         }
         RateLimiter::hit($key, 60);

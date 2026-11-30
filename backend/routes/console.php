@@ -12,3 +12,9 @@ Schedule::command('reports:daily-summary')->everyFifteenMinutes()->withoutOverla
 
 // Plan billing: next period's invoices and overdue checks (docs/roadmap.md C2).
 Schedule::command('subscriptions:run')->hourly()->withoutOverlapping();
+
+// Attack alerts to the Roumdoul team Telegram group (config/security.php).
+Schedule::command('security:watch')->everyFiveMinutes()->withoutOverlapping();
+
+// Security events are kept 90 days (SecurityEvent::KEEP_DAYS).
+Schedule::command('model:prune', ['--model' => [\App\Models\SecurityEvent::class]])->daily();

@@ -15,6 +15,7 @@ use App\Models\TableSession;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Stock\StockService;
+use App\Support\SecurityLog;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -84,11 +85,7 @@ class OrderPlacer
                         ->count();
 
                     if ($open >= (int) config('ordering.max_open_orders')) {
-                        abort(response()->json([
-                            'message' => 'There are already several orders waiting for this table. Please wait for them to be served before sending more.',
-                            'code' => 'too_many_open_orders',
-                            'errors' => ['items' => ['Too many orders are still waiting for this table.']],
-                        ], 422));
+                        throw new TooManyOpenOrders;
                     }
                 }
 
@@ -147,6 +144,19 @@ class OrderPlacer
 
                 return $order->load('items');
             });
+        } catch (TooManyOpenOrders) {
+            // Outside the transaction, so this row survives the rollback.
+            SecurityLog::record(SecurityLog::ORDER_CAP, [
+                'company_id' => $company->id,
+                'subject' => 'table:'.$table->id,
+                'context' => ['branch_id' => $branch->id, 'table' => $table->name],
+            ]);
+
+            abort(response()->json([
+                'message' => 'There are already several orders waiting for this table. Please wait for them to be served before sending more.',
+                'code' => 'too_many_open_orders',
+                'errors' => ['items' => ['Too many orders are still waiting for this table.']],
+            ], 422));
         } catch (UniqueConstraintViolationException $e) {
             // Two identical taps raced past the first check; the other one won.
             if ($idempotencyKey && ($existing = $this->existing($table, $idempotencyKey))) {

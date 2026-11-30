@@ -43,6 +43,11 @@ final class ManagerPin
         }
 
         RateLimiter::hit($key, 60);
+        SecurityLog::record(SecurityLog::PIN_FAILED, [
+            'company_id' => $companyId,
+            'user_id' => $askedBy?->id,
+            'subject' => 'company:'.$companyId,
+        ]);
 
         throw ValidationException::withMessages(['pin' => 'Wrong manager PIN.']);
     }
