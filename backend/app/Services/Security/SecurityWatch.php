@@ -37,7 +37,7 @@ class SecurityWatch
                 'threshold' => 'login_failed_per_account',
                 'title' => '🚨 <b>Someone is guessing a password</b>',
                 'target' => 'Account',
-                'todo' => 'If this is not the person themselves, call them and ask them to change the password. Sign-in is already slowed to 8 tries a minute.',
+                'todo' => 'If this is not the person themselves, call them and ask them to change the password. The account is locked for 15 minutes after 20 wrong tries, from any address.',
             ],
             [
                 'key' => 'login-ip', 'event' => SecurityLog::LOGIN_FAILED, 'by' => 'ip',
@@ -45,6 +45,14 @@ class SecurityWatch
                 'title' => '🚨 <b>One address is trying many accounts</b>',
                 'target' => 'Address',
                 'todo' => 'Looks like a list of stolen passwords. If it keeps going, block this address at the hosting firewall (Laravel Cloud / Cloudflare).',
+            ],
+            [
+                // Spread over many addresses, no single one reaches the rule above.
+                'key' => 'login-all', 'event' => SecurityLog::LOGIN_FAILED, 'by' => 'event',
+                'threshold' => 'login_failed_everywhere',
+                'title' => '🚨 <b>Wrong passwords from everywhere at once</b>',
+                'target' => 'All sign-ins',
+                'todo' => 'Many addresses guessing at the same time (a botnet). Each account locks itself after 20 tries; if it goes on, turn on bot protection at the hosting firewall.',
             ],
             [
                 'key' => 'pin', 'event' => SecurityLog::PIN_FAILED, 'by' => 'company_id',
@@ -58,7 +66,7 @@ class SecurityWatch
                 'threshold' => 'access_denied_per_ip',
                 'title' => '🚨 <b>Someone is trying to open other restaurants\' data</b>',
                 'target' => 'Address',
-                'todo' => 'All were refused. Check who the account is (below); if it is not a mistake (an old screen), block it in /admin → Users.',
+                'todo' => 'All were refused. Check who the account is (above); if it is not a mistake (an old screen), block it in /admin → Users.',
             ],
             [
                 'key' => 'rate', 'event' => SecurityLog::RATE_LIMITED, 'by' => 'subject',
@@ -208,9 +216,11 @@ class SecurityWatch
      */
     private function lines(array $rule, string $target, int $hits, int $ips, int $window, Collection $events): array
     {
-        $shown = $rule['by'] === 'company_id'
-            ? (Company::query()->find((int) $target)?->name ?? '#'.$target)
-            : $target;
+        $shown = match ($rule['by']) {
+            'company_id' => Company::query()->find((int) $target)?->name ?? '#'.$target,
+            'event' => 'every account',
+            default => $target,
+        };
 
         $addresses = $events->pluck('ip')->filter()->unique()->take(5);
         $accounts = $events->pluck('email')->filter()->unique()->take(5);

@@ -8,14 +8,13 @@ use App\Models\Branch;
 use App\Models\Membership;
 use App\Models\User;
 use App\Support\Live;
-use App\Support\SecurityLog;
+use App\Support\SignInLimit;
 use App\Support\SignInBlock;
 use App\Support\StaffAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /** Sign-in for the kitchen, waiter and cashier screens (Sanctum tokens). */
@@ -29,27 +28,17 @@ class StaffAuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:60'],
         ]);
 
-        $key = 'staff-login|'.strtolower($data['email']).'|'.$request->ip();
-
-        if (RateLimiter::tooManyAttempts($key, 8)) {
-            SecurityLog::record(SecurityLog::LOGIN_LOCKED, ['email' => $data['email'], 'subject' => 'staff-login']);
-            throw ValidationException::withMessages(['email' => 'Too many attempts. Please wait a minute and try again.']);
-        }
+        // Two layers: per address, and per account from anywhere (SignInLimit).
+        SignInLimit::ensureNotLocked('staff', $data['email']);
 
         $user = User::query()->where('email', strtolower($data['email']))->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
-            RateLimiter::hit($key, 60);
-            SecurityLog::record(SecurityLog::LOGIN_FAILED, [
-                'email' => $data['email'],
-                'user_id' => $user?->id,
-                'subject' => 'staff-login',
-                'context' => ['known_email' => $user !== null],
-            ]);
+            SignInLimit::failed('staff', $data['email'], $user);
             throw ValidationException::withMessages(['email' => 'Email or password is wrong.']);
         }
 
-        RateLimiter::clear($key);
+        SignInLimit::succeeded('staff', $data['email']);
 
         $branches = $user->is_active ? $this->branchesFor($user) : [];
 

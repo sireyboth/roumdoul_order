@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CompanyProvisioner;
 use App\Services\Subscriptions\PlatformAlerts;
 use App\Support\SecurityLog;
+use App\Support\SignInLimit;
 use App\Support\SignInBlock;
 use App\Support\Terms;
 use App\Support\Uploads;
@@ -34,27 +35,17 @@ class OfficeAuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $key = 'office-login|'.strtolower($data['email']).'|'.$request->ip();
-
-        if (RateLimiter::tooManyAttempts($key, 8)) {
-            SecurityLog::record(SecurityLog::LOGIN_LOCKED, ['email' => $data['email'], 'subject' => 'office-login']);
-            throw ValidationException::withMessages(['email' => 'Too many attempts. Please wait a minute and try again.']);
-        }
+        // Two layers: per address, and per account from anywhere (SignInLimit).
+        SignInLimit::ensureNotLocked('office', $data['email']);
 
         $user = User::query()->where('email', strtolower($data['email']))->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
-            RateLimiter::hit($key, 60);
-            SecurityLog::record(SecurityLog::LOGIN_FAILED, [
-                'email' => $data['email'],
-                'user_id' => $user?->id,
-                'subject' => 'office-login',
-                'context' => ['known_email' => $user !== null],
-            ]);
+            SignInLimit::failed('office', $data['email'], $user);
             throw ValidationException::withMessages(['email' => 'Email or password is wrong.']);
         }
 
-        RateLimiter::clear($key);
+        SignInLimit::succeeded('office', $data['email']);
 
         // Right password but not allowed in: say why and who can fix it.
         if ($reason = SignInBlock::forBackOffice($user)) {
@@ -151,6 +142,8 @@ class OfficeAuthController extends Controller
             function (User $user, string $password) {
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
                 $user->tokens()->delete();
+                // A wrong-password lock (maybe from an attacker) ends with the new password.
+                SignInLimit::unlockAccount($user->email);
                 event(new PasswordReset($user));
             },
         );

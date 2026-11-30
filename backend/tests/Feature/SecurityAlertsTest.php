@@ -111,6 +111,46 @@ class SecurityAlertsTest extends TestCase
         $this->assertSame(1, $this->events(SecurityLog::LOGIN_LOCKED)->count());
     }
 
+    /** Found by the live test: changing the address used to reset the count, so guessing never stopped. */
+    public function test_changing_address_does_not_allow_endless_password_guessing(): void
+    {
+        $try = fn (int $i, string $password = 'guess') => $this->postJson(
+            '/api/staff/login',
+            ['email' => 'kitchen@roumdoul.test', 'password' => $password],
+            ['X-Forwarded-For' => '10.9.0.'.$i],
+        );
+
+        for ($i = 1; $i <= 20; $i++) {
+            $try($i)->assertStatus(422)->assertJsonPath('errors.email.0', 'Email or password is wrong.');
+        }
+
+        // The 21st, from yet another address, is refused before the password is even checked...
+        $try(21)->assertStatus(422)->assertJsonPath('errors.email.0', 'Too many wrong passwords for this account. Please wait 15 minutes, or reset the password.');
+        // ...even the right password, so guessing it is pointless.
+        $try(22, 'password')->assertStatus(422);
+        // The same account in the back office shares the lock (one account, one count).
+        $this->postJson('/api/office/login', ['email' => 'kitchen@roumdoul.test', 'password' => 'password'], ['X-Forwarded-For' => '10.9.0.23'])
+            ->assertJsonPath('errors.email.0', 'Too many wrong passwords for this account. Please wait 15 minutes, or reset the password.');
+
+        $this->assertSame('account', $this->events(SecurityLog::LOGIN_LOCKED)->latest('id')->firstOrFail()->context['lock']);
+    }
+
+    public function test_a_password_reset_unlocks_the_account(): void
+    {
+        $owner = User::query()->where('email', 'owner@roumdoul.test')->firstOrFail();
+        for ($i = 1; $i <= 20; $i++) {
+            $this->postJson('/api/office/login', ['email' => $owner->email, 'password' => 'guess'], ['X-Forwarded-For' => '10.8.0.'.$i]);
+        }
+
+        $token = \Illuminate\Support\Facades\Password::broker()->createToken($owner);
+        $this->postJson('/api/office/reset-password', [
+            'token' => $token, 'email' => $owner->email, 'password' => 'new-secret-1', 'password_confirmation' => 'new-secret-1',
+        ])->assertOk();
+
+        $this->postJson('/api/office/login', ['email' => $owner->email, 'password' => 'new-secret-1'], ['X-Forwarded-For' => '10.8.1.1'])
+            ->assertOk();
+    }
+
     public function test_opening_another_restaurants_branch_is_recorded(): void
     {
         $token = $this->intruder()->createToken('screen', ['staff'])->plainTextToken;
@@ -212,6 +252,28 @@ class SecurityAlertsTest extends TestCase
         // The same attack is not reported again within the hour.
         $this->assertSame([], app(SecurityWatch::class)->run());
         Http::assertSentCount(1);
+    }
+
+    public function test_guessing_from_many_addresses_at_once_is_noticed(): void
+    {
+        $this->teamTelegram();
+        // 60 wrong passwords, each from its own address and on its own account: no other rule fires.
+        for ($i = 0; $i < 60; $i++) {
+            SecurityEvent::query()->create(['event' => SecurityLog::LOGIN_FAILED, 'email' => "user$i@example.test", 'ip' => '10.7.0.'.$i]);
+        }
+
+        $this->assertSame(['login-all:login_failed'], app(SecurityWatch::class)->run());
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r['text'], 'Wrong passwords from everywhere') && str_contains($r['text'], 'every account'));
+    }
+
+    public function test_one_pin_lockout_is_enough_to_alert(): void
+    {
+        $this->teamTelegram();
+        for ($i = 0; $i < 5; $i++) {
+            SecurityEvent::query()->create(['event' => SecurityLog::PIN_FAILED, 'company_id' => $this->company->id, 'ip' => '10.0.0.2']);
+        }
+
+        $this->assertSame(['pin:'.$this->company->id], app(SecurityWatch::class)->run());
     }
 
     public function test_below_the_threshold_nobody_is_bothered(): void

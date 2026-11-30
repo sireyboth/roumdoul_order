@@ -27,8 +27,10 @@ return [
         'login_failed_per_account' => (int) env('SECURITY_LOGIN_FAILED_PER_ACCOUNT', 10),
         // One address trying many accounts (a list of stolen passwords).
         'login_failed_per_ip' => (int) env('SECURITY_LOGIN_FAILED_PER_IP', 20),
-        // Guessing the owner/manager PIN on a cashier screen.
-        'pin_failed_per_restaurant' => (int) env('SECURITY_PIN_FAILED_PER_RESTAURANT', 8),
+        // Wrong passwords on the whole platform, from any address (many addresses at once).
+        'login_failed_everywhere' => (int) env('SECURITY_LOGIN_FAILED_EVERYWHERE', 60),
+        // Guessing the owner/manager PIN on a cashier screen (5 = one full lockout).
+        'pin_failed_per_restaurant' => (int) env('SECURITY_PIN_FAILED_PER_RESTAURANT', 5),
         // Opening branches or back offices they don't belong to.
         'access_denied_per_ip' => (int) env('SECURITY_ACCESS_DENIED_PER_IP', 10),
         // Hitting a rate limit again and again (order spam, sign-in hammering).

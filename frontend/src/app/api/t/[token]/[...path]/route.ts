@@ -1,4 +1,4 @@
-import { clientIp, forward } from "@/lib/backend";
+import { forward, visitor } from "@/lib/backend";
 
 /**
  * Customer calls go through this site so the phone never needs the backend's address.
@@ -20,7 +20,7 @@ async function handle(req: Request, ctx: RouteContext<"/api/t/[token]/[...path]"
   }
 
   const body = req.method === "POST" ? await req.text() : null;
-  return forward(`/api/public/tables/${token}/${action}`, { method: req.method, body, clientIp: clientIp(req) });
+  return forward(`/api/public/tables/${token}/${action}`, { method: req.method, body, ...visitor(req) });
 }
 
 export const GET = handle;

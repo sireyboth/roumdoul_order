@@ -1,4 +1,4 @@
-import { clientIp, forward } from "@/lib/backend";
+import { forward, visitor } from "@/lib/backend";
 
 /** Staff screen calls, forwarded with the staff member's sign-in token. */
 async function handle(req: Request, ctx: RouteContext<"/api/staff/[...path]">) {
@@ -20,7 +20,7 @@ async function handle(req: Request, ctx: RouteContext<"/api/staff/[...path]">) {
     body,
     contentType: isUpload ? contentType : null,
     auth: req.headers.get("authorization"),
-    clientIp: clientIp(req),
+    ...visitor(req),
   });
 }
 

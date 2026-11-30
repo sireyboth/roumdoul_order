@@ -1,4 +1,4 @@
-import { clientIp, forward } from "@/lib/backend";
+import { forward, visitor } from "@/lib/backend";
 
 /** Back office calls, forwarded to Laravel with the owner's sign-in token. */
 async function handle(req: Request, ctx: RouteContext<"/api/office/[...path]">) {
@@ -20,7 +20,7 @@ async function handle(req: Request, ctx: RouteContext<"/api/office/[...path]">) 
     body: body && (typeof body === "string" ? body.length > 0 : body.byteLength > 0) ? body : null,
     contentType: isUpload ? contentType : null,
     auth: req.headers.get("authorization"),
-    clientIp: clientIp(req),
+    ...visitor(req),
   });
 }
 
