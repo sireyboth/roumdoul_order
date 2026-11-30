@@ -10,9 +10,12 @@ use App\Models\Order;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\CompanyProvisioner;
+use App\Services\Ordering\OrderPlacer;
+use App\Services\TelegramNotifier;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -214,5 +217,55 @@ class OrderingTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $order->moveTo(OrderStatus::Placed);
+    }
+
+    public function test_a_table_cannot_pile_up_endless_unserved_orders(): void
+    {
+        config(['ordering.max_open_orders' => 2]);
+
+        // Two orders waiting is fine.
+        $this->order([$this->latteLine()])->assertCreated();
+        $this->order([$this->latteLine()])->assertCreated();
+
+        // The third is refused while the first two are still unserved.
+        $this->order([$this->latteLine()])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'too_many_open_orders');
+
+        // Clearing one (served or cancelled) frees a slot again.
+        Order::query()->oldest('id')->firstOrFail()->moveTo(OrderStatus::Cancelled, null, 'freeing a slot in the test');
+        $this->order([$this->latteLine()])->assertCreated();
+    }
+
+    public function test_waiter_orders_are_never_capped(): void
+    {
+        config(['ordering.max_open_orders' => 1]);
+
+        $this->order([$this->latteLine()])->assertCreated();
+        // Customer is now at the cap.
+        $this->order([$this->latteLine()])->assertStatus(422);
+
+        // A waiter can still key in an order for the same table.
+        $waiter = User::query()->where('email', 'waiter@roumdoul.test')->firstOrFail();
+        $order = app(OrderPlacer::class)->place($this->table, [$this->latteLine()], null, (string) Str::uuid(), $waiter);
+
+        $this->assertSame('waiter', $order->source);
+    }
+
+    public function test_new_order_telegram_is_debounced_per_branch(): void
+    {
+        Http::fake();
+        config(['services.telegram.bot_token' => 'test-token', 'ordering.telegram_debounce_seconds' => 60]);
+        $this->company->update(['telegram_chat_id' => '-100999']);
+
+        $placer = app(OrderPlacer::class);
+        $first = $placer->place($this->table, [$this->latteLine()], null, (string) Str::uuid());
+        $second = $placer->place($this->table, [$this->latteLine()], null, (string) Str::uuid());
+
+        $notifier = app(TelegramNotifier::class);
+        $notifier->newOrder($first);
+        $notifier->newOrder($second); // same branch, inside the window → suppressed
+
+        Http::assertSentCount(1);
     }
 }

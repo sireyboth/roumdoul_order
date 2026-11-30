@@ -70,6 +70,28 @@ class OrderPlacer
                         'opened_at' => now(),
                     ]);
 
+                // Anti-spam: a single table visit may only have so many un-served orders
+                // waiting at once. The table row is locked above, so two taps can't both
+                // slip past. Waiter orders ($placedBy) are trusted and never capped.
+                if ($placedBy === null) {
+                    $open = $session->orders()
+                        ->whereIn('status', [
+                            OrderStatus::Placed->value,
+                            OrderStatus::Accepted->value,
+                            OrderStatus::Preparing->value,
+                            OrderStatus::Ready->value,
+                        ])
+                        ->count();
+
+                    if ($open >= (int) config('ordering.max_open_orders')) {
+                        abort(response()->json([
+                            'message' => 'There are already several orders waiting for this table. Please wait for them to be served before sending more.',
+                            'code' => 'too_many_open_orders',
+                            'errors' => ['items' => ['Too many orders are still waiting for this table.']],
+                        ], 422));
+                    }
+                }
+
                 $businessDate = $branch->businessDate();
                 $number = (int) Order::query()
                     ->where('branch_id', $branch->id)

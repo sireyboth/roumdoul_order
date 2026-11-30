@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Feature;
 use App\Models\Order;
 use App\Support\Money;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -20,6 +21,13 @@ class TelegramNotifier
         $company = $order->branch->company;
 
         if (! $company->telegram_chat_id || ! $company->hasFeature(Feature::Telegram)) {
+            return;
+        }
+
+        // At most one "new order" push per branch per window, so a flood of orders
+        // can't flood the owner's phone. The kitchen screen stays the live view.
+        $debounce = (int) config('ordering.telegram_debounce_seconds');
+        if ($debounce > 0 && ! Cache::add('tg-order|'.$order->branch_id, true, $debounce)) {
             return;
         }
 
